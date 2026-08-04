@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from 'bun:test';
 
-import { parseName } from '../src/names.js';
+import { parseName } from '../app/src/names.js';
 
 describe('parseName — valid inputs', () => {
   test('simple .eth 2LD', () => {

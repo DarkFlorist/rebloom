@@ -2,12 +2,12 @@
 
 import { describe, expect, test } from 'bun:test';
 
-import { encodeAggregate3Value, encodeEthRenew, encodeExtendExpiry, encodeGnsRenew, u256 } from '../src/abi.js';
-import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, GNS_NAME_NFT, MULTICALL3, OPEN_RENEWAL_MANAGER, SECONDS_PER_YEAR, gnsFeePerYear } from '../src/contracts.js';
-import { gnsTokenId, labelhash, namehash } from '../src/namehash.js';
-import { parseName } from '../src/names.js';
-import { availableMethods, quoteRenewal, sendRenewal, trackTransaction, type TrackedTx } from '../src/renewal.js';
-import type { Eip1193Provider } from '../src/wallet.js';
+import { encodeAggregate3Value, encodeEthRenew, encodeExtendExpiry, encodeGnsRenew, u256 } from '../app/src/abi.js';
+import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, GNS_NAME_NFT, MULTICALL3, OPEN_RENEWAL_MANAGER, SECONDS_PER_YEAR, gnsFeePerYear } from '../app/src/contracts.js';
+import { gnsTokenId, labelhash, namehash } from '../app/src/namehash.js';
+import { parseName } from '../app/src/names.js';
+import { availableMethods, quoteRenewal, sendRenewal, trackTransaction, type TrackedTx } from '../app/src/renewal.js';
+import type { Eip1193Provider } from '../app/src/wallet.js';
 
 // Research-verified values: live rentPrice('petallock', 1y).base and a far-future expiry (2030-03-18) so status is 'active' when tests run.
 const RENT_PRICE_BASE = 2_695_054_574_858_150n;

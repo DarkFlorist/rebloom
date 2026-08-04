@@ -2,10 +2,10 @@
 
 import { describe, expect, test } from 'bun:test';
 
-import { keccak_256 } from '../vendor/noble-hashes/sha3.js';
-import { bytesToHex, concatBytes } from '../src/bytes.js';
-import { GWEI_NODE } from '../src/contracts.js';
-import { gnsTokenId, labelhash, namehash } from '../src/namehash.js';
+import { keccak_256 } from '../app/vendor/noble-hashes/sha3.js';
+import { bytesToHex, concatBytes } from '../app/src/bytes.js';
+import { GWEI_NODE } from '../app/src/contracts.js';
+import { gnsTokenId, labelhash, namehash } from '../app/src/namehash.js';
 
 describe('namehash', () => {
   test("namehash('') is 32 zero bytes", () => {

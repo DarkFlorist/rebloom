@@ -2,8 +2,8 @@
 
 import { describe, expect, test } from 'bun:test';
 
-import { GRACE_PERIOD_SECONDS } from '../src/contracts.js';
-import { formatDate, formatEth, renewalStatus } from '../src/format.js';
+import { GRACE_PERIOD_SECONDS } from '../app/src/contracts.js';
+import { formatDate, formatEth, renewalStatus } from '../app/src/format.js';
 
 describe('formatEth', () => {
   const cases: Array<[bigint, string]> = [
