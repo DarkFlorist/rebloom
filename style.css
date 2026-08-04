@@ -57,8 +57,14 @@ body {
 }
 
 .card {
-  width: 100%;
-  max-width: 38rem;
+  /* Shrink-to-fit: hug the content, but stay at least the old 38rem wide when
+     there is room (no jumpy narrow card), never exceed ~92vw on small screens,
+     and cap at 44rem on huge ones. 44rem = ~39.6rem of content (a 66-char tx
+     hash in <code> at ~0.6em/char) + 2×1.5rem padding + slack, so the full
+     hash and the 42-char addresses fit on one line before the cap bites. */
+  width: fit-content;
+  min-width: min(100%, 38rem);
+  max-width: min(92vw, 44rem);
   padding: 1.5rem;
   background: var(--card);
   border: 1px solid var(--border);
@@ -70,8 +76,26 @@ header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  /* No breakpoint: when title + wallet area no longer fit on one line, the
+     wallet area simply wraps onto its own line and gets the full row. */
+  flex-wrap: wrap;
   gap: 1rem;
   margin-bottom: 1rem;
+}
+
+/* min-width: 0 lets the flex item shrink below the address' intrinsic width
+   so the label inside can ellipsize instead of overflowing. */
+.wallet-area { min-width: 0; }
+
+/* Full address is rendered by JS; scarcity is handled here — it ellipsizes
+   only when the line genuinely cannot fit it. */
+#account-label {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 h1 { font-size: 1.25rem; margin: 0; }
@@ -144,12 +168,17 @@ legend { font-weight: 600; padding: 0; }
 .muted { color: var(--muted); }
 
 .small { font-size: 0.875rem; margin: 0.35rem 0 0; }
-#method-hint { margin-top: 0.5rem; }
+/* The card may now grow wider than a comfortable prose measure, so bound the
+   long hint text itself (~68ch) instead of the card. */
+#method-hint { margin-top: 0.5rem; max-width: 68ch; }
 
 footer { margin-top: 1.5rem; }
 details { font-size: 0.8rem; color: var(--muted); }
 summary { cursor: pointer; }
-.contract-line { margin: 0.3rem 0; overflow-wrap: break-word; }
+/* 80ch keeps "role: 0x…42-char address" on one line (needs ~37em at the 0.8rem
+   details font size) while bounding the line length; break-word still wraps
+   the address on narrow screens instead of scrolling. */
+.contract-line { margin: 0.3rem 0; overflow-wrap: break-word; max-width: 80ch; }
 
 a { color: var(--accent); }
 .contract-line a,

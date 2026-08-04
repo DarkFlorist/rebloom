@@ -79,7 +79,8 @@ function renderWallet(): void {
   const connected = state.account !== null;
   connectBtn.hidden = connected;
   accountLabel.hidden = !connected;
-  if (state.account !== null) accountLabel.textContent = `${state.account.slice(0, 6)}…${state.account.slice(-4)}`;
+  // Full lowercase address (state.account is already lowercased); #account-label's CSS ellipsizes it only when space is genuinely tight.
+  if (state.account !== null) accountLabel.textContent = state.account;
   networkBanner.hidden = !connected || state.chainId === 1;
   refreshAvailability();
   if (isReady()) {
