@@ -9,7 +9,7 @@ const SRC_DIR = join(import.meta.dir, 'node_modules', '@noble', 'hashes');
 const DEST_DIR = join(import.meta.dir, 'app', 'vendor', 'noble-hashes');
 
 // Hand-written declaration for the vendored sha3.js, written alongside the copied files.
-// Exposes exactly the one export this project uses (grep app/src for the vendor path to verify) — nothing else.
+// Exposes exactly the one export this project uses (grep app/ts for the vendor path to verify) — nothing else.
 // Source: https://github.com/paulmillr/noble-hashes (@noble/hashes@2.2.0 sha3.js)
 const SHA3_D_TS = `// Hand-written declaration for the vendored @noble/hashes sha3.js.
 // Exposes exactly the one export this project uses — nothing else.

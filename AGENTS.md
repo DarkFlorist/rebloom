@@ -10,7 +10,7 @@ A minimal, dependency-light browser app for renewing Ethereum names on mainnet: 
 
 - `bun install` — devDependencies only
 - `bun run vendor` — regenerate `app/vendor/` (gitignored) from the pinned `@noble/hashes` package
-- `bun run build` — compile `app/src/*.ts` → `app/dist/*.js` (gitignored) as unbundled ESM with external sourcemaps
+- `bun run build` — compile `app/ts/*.ts` → `app/js/*.js` (gitignored) as unbundled ESM with external sourcemaps
 - `bun run typecheck` — no-emit typecheck of app sources + tests
 - `bun test` — hermetic unit tests (mock providers, no network)
 - `bun run serve` — static file server rooted at `app/`
@@ -19,8 +19,8 @@ A minimal, dependency-light browser app for renewing Ethereum names on mainnet: 
 
 ## Layout
 
-- `app/` — the self-contained distributable folder: `index.html`, `style.css`, `src/*.ts` (committed), plus generated `dist/` and `vendor/` (gitignored). After setup, `app/` can be copied to any static host as-is.
-- `test/` — `bun test` suites; import from `../app/src/`.
+- `app/` — the self-contained distributable folder: `index.html`, `style.css`, `ts/*.ts` (committed), plus generated `js/` and `vendor/` (gitignored). After setup, `app/` can be copied to any static host as-is.
+- `test/` — `bun test` suites; import from `../app/ts/`.
 - `research/` — live-verified contract facts (addresses, ABIs, semantics). Treat as the spec; cite it in provenance comments.
 - `serve.ts`, `vendor.mts`, `tsconfig.json`, `tsconfig.test.json` — repo root tooling.
 
@@ -37,11 +37,11 @@ A minimal, dependency-light browser app for renewing Ethereum names on mainnet: 
 - `bigint` for all wei/seconds/tokenIds; never coerce through `Number()`.
 - ENS controller calls take the bare label (`vitalik`), never `vitalik.eth`.
 - Names are ASCII-restricted (`[a-z0-9-]`, lowercased, no leading/trailing hyphens). No UTS-46 normalization, deliberately: renewing a wrongly-normalized name burns ETH. Non-ASCII names are rejected with a clear error.
-- The free OpenRenewalManager path is for `.eth` **subnames** only. Never offer it for top-level `.eth` names — it cannot extend the actual registration (see the long comment above `availableMethods` in `app/src/renewal.ts`).
+- The free OpenRenewalManager path is for `.eth` **subnames** only. Never offer it for top-level `.eth` names — it cannot extend the actual registration (see the long comment above `availableMethods` in `app/ts/renewal.ts`).
 - No page reloads. Wallet events (`accountsChanged`/`chainChanged`) are hints to re-read wallet state; `renderWallet()` re-derives all downstream UI state in place, and the `quoteSeq` guard drops stale in-flight responses.
 - Never trust a stale price quote: `sendRenewal` re-quotes `rentPrice` at send time and adds a small documented buffer (the controller refunds all excess).
 - In Multicall3 batches, every sub-call carries the exact fee — a fired refund branch inside Multicall3 would strand ETH.
-- Generated artifacts (`app/dist/`, `app/vendor/`, `node_modules/`) are gitignored. Never commit them.
+- Generated artifacts (`app/js/`, `app/vendor/`, `node_modules/`) are gitignored. Never commit them.
 
 ## Style
 

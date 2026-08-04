@@ -1,13 +1,13 @@
-// renewal.ts tests: method mapping, years validation, quote math and the exact eth_sendTransaction shapes — all against a mock EIP-1193 provider (no network). eth_call responses are routed by (target address, selector) to canned hex; calldata expectations are built with the real encoders from src/abi.ts (already cross-validated against micro-eth-signer in abi.test.ts).
+// renewal.ts tests: method mapping, years validation, quote math and the exact eth_sendTransaction shapes — all against a mock EIP-1193 provider (no network). eth_call responses are routed by (target address, selector) to canned hex; calldata expectations are built with the real encoders from ts/abi.ts (already cross-validated against micro-eth-signer in abi.test.ts).
 
 import { describe, expect, test } from 'bun:test';
 
-import { encodeAggregate3Value, encodeEthRenew, encodeExtendExpiry, encodeGnsRenew, u256 } from '../app/src/abi.js';
-import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, GNS_NAME_NFT, MULTICALL3, OPEN_RENEWAL_MANAGER, SECONDS_PER_YEAR, gnsFeePerYear } from '../app/src/contracts.js';
-import { gnsTokenId, labelhash, namehash } from '../app/src/namehash.js';
-import { parseName } from '../app/src/names.js';
-import { availableMethods, quoteRenewal, sendRenewal, trackTransaction, type TrackedTx } from '../app/src/renewal.js';
-import type { Eip1193Provider } from '../app/src/wallet.js';
+import { encodeAggregate3Value, encodeEthRenew, encodeExtendExpiry, encodeGnsRenew, u256 } from '../app/ts/abi.js';
+import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, GNS_NAME_NFT, MULTICALL3, OPEN_RENEWAL_MANAGER, SECONDS_PER_YEAR, gnsFeePerYear } from '../app/ts/contracts.js';
+import { gnsTokenId, labelhash, namehash } from '../app/ts/namehash.js';
+import { parseName } from '../app/ts/names.js';
+import { availableMethods, quoteRenewal, sendRenewal, trackTransaction, type TrackedTx } from '../app/ts/renewal.js';
+import type { Eip1193Provider } from '../app/ts/wallet.js';
 
 // Research-verified values: live rentPrice('petallock', 1y).base and a far-future expiry (2030-03-18) so status is 'active' when tests run.
 const RENT_PRICE_BASE = 2_695_054_574_858_150n;

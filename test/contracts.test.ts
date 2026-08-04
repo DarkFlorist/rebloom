@@ -3,8 +3,8 @@
 import { describe, expect, test } from 'bun:test';
 
 import { keccak_256 } from '../app/vendor/noble-hashes/sha3.js';
-import { utf8ToBytes } from '../app/src/bytes.js';
-import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, GNS_NAME_NFT, MULTICALL3, OPEN_RENEWAL_MANAGER, gnsFeePerYear } from '../app/src/contracts.js';
+import { utf8ToBytes } from '../app/ts/bytes.js';
+import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, GNS_NAME_NFT, MULTICALL3, OPEN_RENEWAL_MANAGER, gnsFeePerYear } from '../app/ts/contracts.js';
 
 // Standard EIP-55: lowercase the hex address, keccak256 its ASCII form, and uppercase each hex letter whose corresponding hash nibble is >= 8.
 // https://eips.ethereum.org/EIPS/eip-55

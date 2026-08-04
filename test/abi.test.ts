@@ -4,9 +4,9 @@
 import { describe, expect, test } from 'bun:test';
 import { createContract } from 'micro-eth-signer/advanced/abi.js';
 
-import { decodeEthRentPrice, decodeUint256, encodeAggregate3Value, encodeEthRenew, encodeEthRentPrice, encodeExtendExpiry, encodeGnsExpiresAt, encodeGnsRenew, encodeNameExpires, functionSelector, u256 } from '../app/src/abi.js';
-import { bytesToHex, hexToBytes } from '../app/src/bytes.js';
-import { GNS_NAME_NFT, ZERO_BYTES32 } from '../app/src/contracts.js';
+import { decodeEthRentPrice, decodeUint256, encodeAggregate3Value, encodeEthRenew, encodeEthRentPrice, encodeExtendExpiry, encodeGnsExpiresAt, encodeGnsRenew, encodeNameExpires, functionSelector, u256 } from '../app/ts/abi.js';
+import { bytesToHex, hexToBytes } from '../app/ts/bytes.js';
+import { GNS_NAME_NFT, ZERO_BYTES32 } from '../app/ts/contracts.js';
 
 describe('function selectors (research-verified constants)', () => {
   const cases: Array<[string, string]> = [

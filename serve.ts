@@ -1,5 +1,5 @@
 // Minimal static file server for the dApp, rooted at the app/ folder (the distributable web root).
-// Serves index.html at '/', correct mime types, and rejects '..' path traversal. Everything inside app/ is publishable by design — including src/*.ts, which the dist/*.js.map sourcemaps reference (serving TS sources aids production debugging) — so no allowlist is needed; the rest of the repo tree (test/, research/, node_modules/) lives outside app/ and is not exposed, even in dev.
+// Serves index.html at '/', correct mime types, and rejects '..' path traversal. Everything inside app/ is publishable by design — including ts/*.ts, which the js/*.js.map sourcemaps reference (serving TS sources aids production debugging) — so no allowlist is needed; the rest of the repo tree (test/, research/, node_modules/) lives outside app/ and is not exposed, even in dev.
 // Run via: bun run serve
 
 const ROOT = import.meta.dir + '/app';

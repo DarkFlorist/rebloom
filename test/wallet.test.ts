@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from 'bun:test';
 
-import { getConnectedAccount, getTransactionReceipt, type Eip1193Provider } from '../app/src/wallet.js';
+import { getConnectedAccount, getTransactionReceipt, type Eip1193Provider } from '../app/ts/wallet.js';
 
 // Mock EIP-1193 provider: replies to eth_accounts with `response`.
 function mockProvider(response: unknown): Eip1193Provider {
