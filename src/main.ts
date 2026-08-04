@@ -8,7 +8,7 @@
 
 import { parseName, type ParsedName } from './names.js';
 import { availableMethods, quoteRenewal, sendRenewal, type Quote, type RenewalMethod } from './renewal.js';
-import { getChainId, getInjectedProvider, requestAccount, switchToMainnet, type Eip1193Provider } from './wallet.js';
+import { getChainId, getConnectedAccount, getInjectedProvider, requestAccount, switchToMainnet, type Eip1193Provider } from './wallet.js';
 import { formatDate, formatEth } from './format.js';
 import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, GNS_NAME_NFT, MAX_ETH_YEARS, MAX_GNS_YEARS_PER_TX, MULTICALL3, OPEN_RENEWAL_MANAGER } from './contracts.js';
 
@@ -264,18 +264,34 @@ function buildContractsFooter(): void {
   }
 }
 
-function init(): void {
+async function init(): Promise<void> {
   buildContractsFooter();
-  state.provider = getInjectedProvider();
-  if (state.provider === null) {
+  const provider = getInjectedProvider();
+  state.provider = provider;
+  if (provider === null) {
     noWalletNotice.hidden = false; connectBtn.hidden = true;
     refreshAvailability(); // leaves every form input disabled
     return;
   }
+  // Restore an already-connected session (eth_accounts never prompts), so a
+  // reload lands back on the connected state instead of looking disconnected.
+  state.account = await getConnectedAccount(provider);
+  if (state.account !== null) state.chainId = await getChainId(provider);
+  renderWallet();
   // Reload is the simplest correct reaction to wallet state changes: account,
   // chain id and any in-flight quote are all rebuilt from scratch on load.
-  state.provider.on?.('accountsChanged', () => location.reload());
-  state.provider.on?.('chainChanged', () => location.reload());
+  // But wallets emit accountsChanged right after eth_requestAccounts resolves,
+  // so reloading on that echo would undo the connect — compare first and
+  // reload only on an ACTUAL change.
+  provider.on?.('accountsChanged', (payload: unknown) => {
+    const accounts = payload as string[]; // EIP-1193: new permitted accounts
+    if ((accounts[0]?.toLowerCase() ?? null) !== state.account) location.reload();
+  });
+  // EIP-1193 chainChanged payload is the new chain id as 0x-hex. If it is
+  // malformed the comparison fails and we reload — the safe direction.
+  provider.on?.('chainChanged', (payload: unknown) => {
+    if (parseInt(payload as string, 16) !== state.chainId) location.reload();
+  });
   connectBtn.addEventListener('click', () => void onConnect());
   switchBtn.addEventListener('click', () => void onSwitch());
   nameInput.addEventListener('input', onNameInput);
@@ -284,4 +300,4 @@ function init(): void {
   refreshAvailability();
 }
 
-init();
+void init();

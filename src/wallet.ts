@@ -25,6 +25,15 @@ export async function requestAccount(p: Eip1193Provider): Promise<string> {
   return accounts[0].toLowerCase();
 }
 
+// eth_accounts (the non-prompting read) → first account, lowercased, or null
+// when the wallet reports none. Used at load time to restore an
+// already-connected session without prompting.
+export async function getConnectedAccount(p: Eip1193Provider): Promise<string | null> {
+  const accounts = (await p.request({ method: 'eth_accounts' })) as unknown;
+  if (!Array.isArray(accounts) || accounts.length === 0 || typeof accounts[0] !== 'string') return null;
+  return accounts[0].toLowerCase();
+}
+
 // eth_chainId (hex string) → chain id number.
 export async function getChainId(p: Eip1193Provider): Promise<number> {
   const hex = (await p.request({ method: 'eth_chainId' })) as string;

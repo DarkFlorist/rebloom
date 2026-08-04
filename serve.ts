@@ -21,7 +21,7 @@ function extname(path: string): string {
 }
 
 Bun.serve({
-  port: 8000,
+  port: 80,
   async fetch(req) {
     const url = new URL(req.url);
     let path: string;
@@ -54,4 +54,4 @@ Bun.serve({
   },
 });
 
-console.log('Serving on http://localhost:8000');
+console.log('Serving on http://localhost');
