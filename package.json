@@ -1,0 +1,20 @@
+{
+  "name": "ens-gns-renewal",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "Minimal, auditability-first browser dApp core for renewing ENS (.eth) and GNS (.gwei) names on Ethereum mainnet. No runtime npm dependencies; the only runtime third-party code is 3 vendored @noble/hashes files.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "bun test",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "serve": "bun serve.ts",
+    "vendor": "bun vendor.mts"
+  },
+  "devDependencies": {
+    "@noble/hashes": "2.2.0",
+    "bun-types": "latest",
+    "micro-eth-signer": "0.19.0",
+    "typescript": "^5.5.0"
+  }
+}
