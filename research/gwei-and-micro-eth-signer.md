@@ -85,7 +85,7 @@ function renew(uint256 tokenId) public payable nonReentrant {
   | 1 | 0.5 | 500000000000000000 |
   | 2 | 0.1 | 100000000000000000 |
   | 3 | 0.05 | 50000000000000000 |
-  | 4 | 0.01 | 10000000000000 |
+  | 4 | 0.01 | 10000000000000000 |
   | ≥5 | 0.0005 (`DEFAULT_FEE`) | 500000000000000 |
 
   `getPremium(uint256 tokenId) view returns (uint256)` exists but only applies to re-registering fully

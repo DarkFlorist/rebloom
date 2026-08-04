@@ -177,21 +177,30 @@ function cancelPendingQuote(): void {
 
 // Re-quote 600ms after the last change of name/method/years (debounce).
 function scheduleQuote(): void {
-  if (state.quoteTimer !== undefined) clearTimeout(state.quoteTimer);
+  cancelPendingQuote(); // clears the old timer AND invalidates any in-flight response
   quotePanel.replaceChildren(); // the old quote no longer matches the inputs
   state.quoteTimer = setTimeout(() => void refreshQuote(), 600);
 }
 
 function renderQuote(q: Quote): void {
   const free = q.method === 'eth-open-renewal-manager';
-  const nodes: Node[] = [para(free ? 'Renewal cost: 0 ETH (gas only)' : `Renewal cost: ${formatEth(q.feeWei)} ETH`)];
+  // eth-controller shows the buffered maxFeeWei — the amount the wallet will
+  // actually ask for (feeWei + oracle-drift buffer); the rest is refunded.
+  const costText =
+    q.method === 'eth-controller' && q.maxFeeWei !== null
+      ? `Renewal cost: at most ${formatEth(q.maxFeeWei)} ETH (excess is refunded)`
+      : free
+        ? 'Renewal cost: 0 ETH (gas only)'
+        : `Renewal cost: ${formatEth(q.feeWei)} ETH`;
+  const nodes: Node[] = [para(costText)];
   if (q.currentExpiryUnix !== null) {
     const [className, textContent] = q.status === null ? ['muted', 'unknown'] : STATUS_TEXT[q.status];
     const span = Object.assign(document.createElement('span'), { className, textContent });
     const line = document.createElement('p');
     line.append(`Current expiry: ${formatDate(q.currentExpiryUnix)} (`, span, ')'); nodes.push(line);
   }
-  if (q.newExpiryUnix !== null) nodes.push(para(`Expiry after renewal: ${formatDate(q.newExpiryUnix)}`));
+  // No hypothetical new expiry for a released name — it cannot be renewed.
+  if (q.newExpiryUnix !== null && q.status !== 'released') nodes.push(para(`Expiry after renewal: ${formatDate(q.newExpiryUnix)}`));
   if (q.currentExpiryUnix === null && !free) nodes.push(para('No on-chain expiry record found — the name may not exist and the renewal transaction would revert.', 'warn'));
   if (q.status === 'released') nodes.push(para('This name has been released and cannot be renewed — it must be re-registered.', 'error'));
   quotePanel.replaceChildren(...nodes);
@@ -210,8 +219,10 @@ async function refreshQuote(): Promise<void> {
     if (seq !== state.quoteSeq) return;
     state.quoteReleased = false;
     // Renew stays available on quote failure: sendRenewal re-quotes the price
-    // fresh at send time, so a failed quote never blocks a real attempt.
-    quotePanel.replaceChildren(para(`Could not fetch quote: ${errMessage(err)}`, 'muted'));
+    // fresh at send time, so a failed quote never blocks a real attempt. The
+    // message is shown verbatim — it may be an input-validation error (e.g.
+    // non-integer years), not a fetch failure.
+    quotePanel.replaceChildren(para(errMessage(err), 'muted'));
   }
   refreshRenewButton();
 }

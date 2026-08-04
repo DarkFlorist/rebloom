@@ -1,5 +1,7 @@
 // Minimal static file server for the dApp, rooted at this repo directory.
-// Serves index.html at '/', correct mime types, rejects '..' path traversal.
+// Serves index.html at '/', correct mime types, rejects '..' path traversal,
+// and only serves the allowlisted paths the page needs — the rest of the repo
+// tree (src/, test/, research/, node_modules/) is not exposed, even in dev.
 // Run via: bun run serve
 
 const ROOT = import.meta.dir;
@@ -22,11 +24,25 @@ Bun.serve({
   port: 8000,
   async fetch(req) {
     const url = new URL(req.url);
-    let path = decodeURIComponent(url.pathname);
+    let path: string;
+    try {
+      path = decodeURIComponent(url.pathname);
+    } catch {
+      return new Response('Bad Request', { status: 400 }); // malformed percent-encoding
+    }
     if (path === '/') path = '/index.html';
     // Reject any path that would escape the repo root.
     if (path.split('/').includes('..')) {
       return new Response('Forbidden', { status: 403 });
+    }
+    // Allowlist: the page, its stylesheet, and the built/vendored JS only.
+    if (
+      path !== '/index.html' &&
+      path !== '/style.css' &&
+      !path.startsWith('/dist/') &&
+      !path.startsWith('/vendor/')
+    ) {
+      return new Response('Not Found', { status: 404 });
     }
     const file = Bun.file(ROOT + path);
     if (!(await file.exists())) {

@@ -33,12 +33,22 @@ import { call, sendTransaction, type Eip1193Provider } from './wallet.js';
 export type RenewalMethod = 'eth-controller' | 'eth-open-renewal-manager' | 'gns';
 
 // Which renewal methods apply to a parsed name:
-// - a top-level .eth name can be renewed via the controller (costs ETH) or
-//   extended for free via the OpenRenewalManager;
+// - a top-level .eth name can only be renewed via the controller (costs ETH);
 // - a .eth subname can only be extended for free via the OpenRenewalManager;
 // - a .gwei name renews via its NameNFT.
+//
+// Why no free extendExpiry path for top-level .eth names: for a 2LD the parent
+// is the `eth` node, which OpenRenewalManager cannot be approved on — the call
+// reverts unless the rare CAN_EXTEND_EXPIRY fuse is burned — and even on
+// success NameWrapper.extendExpiry only rewrites the wrapper's internal expiry
+// record; it never extends the BaseRegistrar registration (the actual
+// ownership), which only the paid controller renew() extends. Offering it as
+// "renewal" for a 2LD would be a dangerous footgun. PetalLock itself always
+// routes 2LDs through the paid controller and uses extendExpiry for subnames
+// only (research/openrenewal-and-ens.md §1.4, §2.6; NameWrapper.sol
+// extendExpiry, PetalLock.sol batchExtend).
 export function availableMethods(parsed: ParsedName): RenewalMethod[] {
-  if (parsed.kind === 'eth-2ld') return ['eth-controller', 'eth-open-renewal-manager'];
+  if (parsed.kind === 'eth-2ld') return ['eth-controller'];
   if (parsed.kind === 'eth-sub') return ['eth-open-renewal-manager'];
   return ['gns'];
 }
@@ -47,6 +57,10 @@ export type Quote = {
   method: RenewalMethod;
   years: number;
   feeWei: bigint;
+  // The maximum wei the wallet will be asked to send, for display. For
+  // eth-controller this is feeWei plus the oracle-drift buffer (excess is
+  // refunded); null for the other methods, which send exact/zero value.
+  maxFeeWei: bigint | null;
   currentExpiryUnix: bigint | null; // null when the name has no on-chain expiry (never registered / no record)
   newExpiryUnix: bigint | null;
   status: 'active' | 'grace' | 'released' | null; // null when expiry is unknown
@@ -82,22 +96,31 @@ function validateYears(method: RenewalMethod, years: number): void {
   }
 }
 
+// The wei value sent with an eth-controller renewal: rentPrice().base plus a
+// small buffer against USD-oracle drift between quoting and mining (the
+// controller refunds ALL excess — see ETH_PRICE_BUFFER_PERCENT).
+function bufferedValue(base: bigint): bigint {
+  return (base * (100n + ETH_PRICE_BUFFER_PERCENT)) / 100n;
+}
+
 // Builds a Quote from an on-chain expiry. An expiry of 0 means the name has no
 // record (renewal would revert on-chain), so all expiry-derived fields are null.
 function quoteFromExpiry(
   method: RenewalMethod,
   years: number,
   feeWei: bigint,
+  maxFeeWei: bigint | null,
   expiryUnix: bigint,
   extensionSeconds: bigint,
 ): Quote {
   if (expiryUnix === 0n) {
-    return { method, years, feeWei, currentExpiryUnix: null, newExpiryUnix: null, status: null };
+    return { method, years, feeWei, maxFeeWei, currentExpiryUnix: null, newExpiryUnix: null, status: null };
   }
   return {
     method,
     years,
     feeWei,
+    maxFeeWei,
     currentExpiryUnix: expiryUnix,
     newExpiryUnix: expiryUnix + extensionSeconds,
     status: renewalStatus(expiryUnix, nowUnix()),
@@ -120,7 +143,7 @@ export async function quoteRenewal(
     const { base } = decodeEthRentPrice(priceHex); // renew() never charges the premium
     const labelId = BigInt(bytesToHex(labelhash(parsed.label)));
     const expiry = decodeUint256(await call(p, BASE_REGISTRAR, encodeNameExpires(labelId)));
-    return quoteFromExpiry(method, years, base, expiry, duration);
+    return quoteFromExpiry(method, years, base, bufferedValue(base), expiry, duration);
   }
 
   if (method === 'gns' && parsed.kind === 'gns') {
@@ -129,13 +152,13 @@ export async function quoteRenewal(
     const expiry = decodeUint256(await call(p, GNS_NAME_NFT, encodeGnsExpiresAt(tokenId)));
     // If expiry is 0 the name does not exist and renew() would revert
     // TokenDoesNotExist — the UI should warn (status/currentExpiry are null).
-    return quoteFromExpiry(method, years, feeWei, expiry, BigInt(years) * SECONDS_PER_YEAR);
+    return quoteFromExpiry(method, years, feeWei, null, expiry, BigInt(years) * SECONDS_PER_YEAR);
   }
 
   // eth-open-renewal-manager: no chain calls. The NameWrapper clamps the new
   // expiry to the parent's expiry, which we cannot predict without further
   // reads — so expiry/status stay unknown. The call itself costs no ETH.
-  return { method, years: 1, feeWei: 0n, currentExpiryUnix: null, newExpiryUnix: null, status: null };
+  return { method, years: 1, feeWei: 0n, maxFeeWei: null, currentExpiryUnix: null, newExpiryUnix: null, status: null };
 }
 
 // Sends the renewal transaction. Returns the transaction hash.
@@ -158,7 +181,7 @@ export async function sendRenewal(
     const { base } = decodeEthRentPrice(priceHex);
     // Add a small buffer against oracle drift between this quote and mining;
     // the controller refunds ALL excess (see ETH_PRICE_BUFFER_PERCENT).
-    const valueWei = (base * (100n + ETH_PRICE_BUFFER_PERCENT)) / 100n;
+    const valueWei = bufferedValue(base);
     return sendTransaction(p, from, {
       to: ENS_REGISTRAR_CONTROLLER,
       data: encodeEthRenew(parsed.label, duration),
