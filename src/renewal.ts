@@ -28,7 +28,7 @@ import {
 import { renewalStatus } from './format.js';
 import { gnsTokenId, labelhash, namehash } from './namehash.js';
 import type { ParsedName } from './names.js';
-import { call, sendTransaction, type Eip1193Provider } from './wallet.js';
+import { call, getTransactionReceipt, sendTransaction, type Eip1193Provider } from './wallet.js';
 
 export type RenewalMethod = 'eth-controller' | 'eth-open-renewal-manager' | 'gns';
 
@@ -224,4 +224,55 @@ export async function sendRenewal(
 
   // Unreachable: checkMethod() above guarantees the branch matched.
   throw new Error(`Unhandled renewal method "${method}".`);
+}
+
+// --- Transaction tracking ---
+
+// Poll cadence for receipt reads: cheaper and more responsive than waiting a
+// full ~12s mainnet block — eth_getTransactionReceipt is a cheap local read
+// for the wallet's node.
+export const TX_POLL_INTERVAL_MS = 4000;
+// Give up waiting after 5 minutes and report 'unknown' instead of polling forever.
+export const TX_TRACK_TIMEOUT_MS = 5 * 60_000;
+
+export type TrackedTx =
+  | { state: 'pending' }
+  | { state: 'confirmed'; blockNumber: bigint; gasUsed: bigint }
+  | { state: 'failed'; blockNumber: bigint } // mined but reverted on-chain
+  | { state: 'unknown' }; // gave up waiting (timeout)
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Polls eth_getTransactionReceipt until the transaction is mined (confirmed /
+// failed) or the timeout elapses (unknown). onUpdate fires immediately with
+// 'pending', then exactly once with a terminal state.
+export async function trackTransaction(
+  p: Eip1193Provider,
+  hash: string,
+  onUpdate: (tx: TrackedTx) => void,
+  intervalMs: number = TX_POLL_INTERVAL_MS,
+  timeoutMs: number = TX_TRACK_TIMEOUT_MS,
+): Promise<void> {
+  onUpdate({ state: 'pending' });
+  const start = Date.now();
+  for (;;) {
+    // A rejected receipt request is treated as "still pending" — wallets can
+    // transiently error (node hiccup, extension reload) and the tx is unaffected.
+    const receipt = await getTransactionReceipt(p, hash).catch(() => null);
+    if (receipt !== null) {
+      onUpdate(
+        receipt.status === 'success'
+          ? { state: 'confirmed', blockNumber: receipt.blockNumber, gasUsed: receipt.gasUsed }
+          : { state: 'failed', blockNumber: receipt.blockNumber },
+      );
+      return;
+    }
+    if (Date.now() - start > timeoutMs) {
+      onUpdate({ state: 'unknown' });
+      return;
+    }
+    await sleep(intervalMs);
+  }
 }

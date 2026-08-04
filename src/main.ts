@@ -7,7 +7,7 @@
 // textContent / DOM nodes — never innerHTML.
 
 import { parseName, type ParsedName } from './names.js';
-import { availableMethods, quoteRenewal, sendRenewal, type Quote, type RenewalMethod } from './renewal.js';
+import { availableMethods, quoteRenewal, sendRenewal, trackTransaction, type Quote, type RenewalMethod } from './renewal.js';
 import { getChainId, getConnectedAccount, getInjectedProvider, requestAccount, switchToMainnet, type Eip1193Provider } from './wallet.js';
 import { formatDate, formatEth } from './format.js';
 import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, GNS_NAME_NFT, MAX_ETH_YEARS, MAX_GNS_YEARS_PER_TX, MULTICALL3, OPEN_RENEWAL_MANAGER } from './contracts.js';
@@ -36,8 +36,13 @@ type UiState = {
   quoteReleased: boolean; // last quote: name is released → block Renew
   quoteSeq: number; // monotonic quote request id; stale responses are dropped
   quoteTimer: ReturnType<typeof setTimeout> | undefined;
+  txSeq: number; // monotonic tx-tracker id; stale tracker updates are dropped
+  tracking: boolean; // a tx tracker is actively polling (no terminal update yet)
 };
-const state: UiState = { provider: null, account: null, chainId: null, parsed: null, sending: false, quoteReleased: false, quoteSeq: 0, quoteTimer: undefined };
+const state: UiState = {
+  provider: null, account: null, chainId: null, parsed: null, sending: false, quoteReleased: false,
+  quoteSeq: 0, quoteTimer: undefined, txSeq: 0, tracking: false,
+};
 
 const METHOD_LABELS: Record<RenewalMethod, string> = {
   'eth-controller': 'Paid renewal (ETH Registrar Controller)', 'eth-open-renewal-manager': 'Extend expiry for free (OpenRenewalManager)',
@@ -99,6 +104,17 @@ function renderWallet(): void {
 async function syncWallet(): Promise<void> {
   const p = state.provider;
   if (p === null) return;
+  // A wallet/chain change invalidates any in-flight tx tracker — the poll
+  // would hit the wrong chain.
+  state.txSeq++;
+  if (state.tracking) {
+    state.tracking = false;
+    const live = document.getElementById('tx-live');
+    if (live !== null) {
+      live.className = 'warn';
+      live.textContent = 'Stopped tracking — wallet state changed; the transaction may still confirm on mainnet.';
+    }
+  }
   state.account = await getConnectedAccount(p).catch(() => state.account);
   state.chainId = await getChainId(p).catch(() => state.chainId);
   renderWallet();
@@ -245,10 +261,44 @@ async function onRenew(): Promise<void> {
   setStatus('Confirm the transaction in your wallet…');
   try {
     const hash = await sendRenewal(p, account, parsed, method, currentYears());
-    const link = Object.assign(document.createElement('a'), {
-      href: `https://etherscan.io/tx/${hash}`, textContent: hash, target: '_blank', rel: 'noopener',
+    const seq = ++state.txSeq; // a new submission supersedes any previous tracker
+    state.tracking = true;
+    // Full hash in a <code> element: wraps (via .status overflow-wrap) and
+    // stays auditable/copyable.
+    const hashCode = Object.assign(document.createElement('code'), { textContent: hash });
+    const live = Object.assign(document.createElement('span'), {
+      id: 'tx-live', textContent: 'Waiting for confirmation… (polls your wallet, no external service)',
     });
-    statusEl.replaceChildren('Transaction sent: ', link, '. Track it on Etherscan — this page does not wait for confirmation.');
+    const etherscan = Object.assign(document.createElement('a'), {
+      href: `https://etherscan.io/tx/${hash}`, textContent: 'Etherscan', target: '_blank', rel: 'noopener',
+    });
+    const blockchair = Object.assign(document.createElement('a'), {
+      href: `https://blockchair.com/ethereum/transaction/${hash}`, textContent: 'Blockchair', target: '_blank', rel: 'noopener',
+    });
+    // Explorer links are conveniences only — the tracking above works without
+    // any external service, so neither explorer is a point of failure.
+    const explorers = Object.assign(document.createElement('span'), { className: 'muted small' });
+    explorers.append('Explorer links (optional): ', etherscan, ' · ', blockchair);
+    statusEl.replaceChildren('Transaction submitted: ', hashCode, document.createElement('br'), live, document.createElement('br'), explorers);
+    void trackTransaction(p, hash, (tx) => {
+      if (seq !== state.txSeq) return; // superseded by a newer tx or a wallet change — drop the update
+      if (tx.state === 'pending') {
+        live.textContent = 'Waiting for confirmation… (polls your wallet, no external service)';
+        return;
+      }
+      state.tracking = false; // every non-pending state is terminal
+      if (tx.state === 'confirmed') {
+        live.className = 'ok';
+        live.textContent = `Confirmed in block ${tx.blockNumber}. Gas used: ${tx.gasUsed}.`;
+        scheduleQuote(); // re-quote so the user sees the renewed expiry
+      } else if (tx.state === 'failed') {
+        live.className = 'error';
+        live.textContent = `The transaction was included in block ${tx.blockNumber} but reverted on-chain — no renewal happened; gas was consumed.`;
+      } else {
+        live.className = 'warn';
+        live.textContent = 'Still unconfirmed after ~5 minutes. It may still be mined or may have been dropped — your wallet shows its status.';
+      }
+    });
   } catch (err) {
     setStatus((err as { code?: number }).code === 4001 ? 'Rejected in wallet.' : `Error: ${errMessage(err)}`);
   } finally {

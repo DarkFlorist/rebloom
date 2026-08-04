@@ -50,6 +50,28 @@ export async function call(p: Eip1193Provider, to: string, data: string): Promis
   return (await p.request({ method: 'eth_call', params: [{ to, data }, 'latest'] })) as string;
 }
 
+export type TransactionReceipt = { status: 'success' | 'reverted'; blockNumber: bigint; gasUsed: bigint };
+
+// eth_getTransactionReceipt → the mined receipt, or null when the transaction
+// is not mined yet (the JSON-RPC result is null). Throws on a malformed
+// receipt (anything other than status '0x1'/'0x0').
+export async function getTransactionReceipt(p: Eip1193Provider, hash: string): Promise<TransactionReceipt | null> {
+  const receipt = (await p.request({ method: 'eth_getTransactionReceipt', params: [hash] })) as {
+    status: string;
+    blockNumber: string;
+    gasUsed: string;
+  } | null;
+  if (receipt === null) return null;
+  if (receipt.status !== '0x1' && receipt.status !== '0x0') {
+    throw new Error(`Malformed transaction receipt: unexpected status ${String(receipt.status)}`);
+  }
+  return {
+    status: receipt.status === '0x1' ? 'success' : 'reverted',
+    blockNumber: BigInt(receipt.blockNumber),
+    gasUsed: BigInt(receipt.gasUsed),
+  };
+}
+
 // Sends a transaction; returns the transaction hash. `value` is included (as
 // 0x-hex wei) only when valueWei is provided and greater than zero.
 export async function sendTransaction(

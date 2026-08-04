@@ -24,7 +24,7 @@ import {
 } from '../src/contracts.js';
 import { gnsTokenId, labelhash, namehash } from '../src/namehash.js';
 import { parseName } from '../src/names.js';
-import { availableMethods, quoteRenewal, sendRenewal } from '../src/renewal.js';
+import { availableMethods, quoteRenewal, sendRenewal, trackTransaction, type TrackedTx } from '../src/renewal.js';
 import type { Eip1193Provider } from '../src/wallet.js';
 
 // Research-verified values: live rentPrice('petallock', 1y).base and a
@@ -193,5 +193,66 @@ describe('sendRenewal — exact transaction shapes', () => {
     expect(tx.to).toBe(OPEN_RENEWAL_MANAGER);
     expect(tx.data).toBe(encodeExtendExpiry(namehash('vitalik.eth'), labelhash('sub'), (1n << 64n) - 1n));
     expect('value' in tx).toBe(false); // non-payable: no value, not even 0x0
+  });
+});
+
+// --- trackTransaction ---
+
+type RawReceipt = { status: string; blockNumber: string; gasUsed: string } | null;
+
+const SUCCESS_RECEIPT = { status: '0x1', blockNumber: '0x10a', gasUsed: '0x5208' }; // block 266, 21000 gas
+const REVERTED_RECEIPT = { status: '0x0', blockNumber: '0x10a', gasUsed: '0x5208' };
+
+// Mock EIP-1193 provider for eth_getTransactionReceipt: shifts one scripted
+// response per call ('reject' makes that call reject), repeating the last
+// entry once the script is exhausted. Counts calls so tests can assert that
+// polling stops after a terminal update.
+function trackerProvider(script: Array<RawReceipt | 'reject'>): { provider: Eip1193Provider; callCount: () => number } {
+  let count = 0;
+  const provider: Eip1193Provider = {
+    request: async ({ method }: { method: string; params?: unknown[] }) => {
+      if (method !== 'eth_getTransactionReceipt') throw new Error(`trackerProvider: unexpected method ${method}`);
+      count++;
+      const next = script.length > 1 ? script.shift() : script[0];
+      if (next === 'reject') throw new Error('transient wallet error');
+      return next;
+    },
+  };
+  return { provider, callCount: () => count };
+}
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe('trackTransaction', () => {
+  test('null×2 then a success receipt → exactly [pending, confirmed] and polling stops', async () => {
+    const { provider, callCount } = trackerProvider([null, null, SUCCESS_RECEIPT]);
+    const seen: TrackedTx[] = [];
+    await trackTransaction(provider, TX_HASH, (tx) => seen.push(tx), 5, 60_000);
+    expect(seen).toEqual([{ state: 'pending' }, { state: 'confirmed', blockNumber: 266n, gasUsed: 21000n }]);
+    expect(callCount()).toBe(3);
+    await wait(30); // several more poll intervals pass…
+    expect(callCount()).toBe(3); // …with no further requests after the terminal update
+  });
+
+  test("reverted receipt ('0x0') → exactly [pending, failed]", async () => {
+    const { provider } = trackerProvider([REVERTED_RECEIPT]);
+    const seen: TrackedTx[] = [];
+    await trackTransaction(provider, TX_HASH, (tx) => seen.push(tx), 5, 60_000);
+    expect(seen).toEqual([{ state: 'pending' }, { state: 'failed', blockNumber: 266n }]);
+  });
+
+  test('always null + elapsed past timeout → exactly [pending, unknown]', async () => {
+    const { provider } = trackerProvider([null]);
+    const seen: TrackedTx[] = [];
+    await trackTransaction(provider, TX_HASH, (tx) => seen.push(tx), 5, 60);
+    expect(seen).toEqual([{ state: 'pending' }, { state: 'unknown' }]);
+  });
+
+  test('a rejected receipt request is treated as pending; polling continues to confirmation', async () => {
+    const { provider, callCount } = trackerProvider([null, 'reject', SUCCESS_RECEIPT]);
+    const seen: TrackedTx[] = [];
+    await trackTransaction(provider, TX_HASH, (tx) => seen.push(tx), 5, 60_000);
+    expect(seen).toEqual([{ state: 'pending' }, { state: 'confirmed', blockNumber: 266n, gasUsed: 21000n }]);
+    expect(callCount()).toBe(3);
   });
 });
