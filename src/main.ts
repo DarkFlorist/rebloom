@@ -94,6 +94,16 @@ function renderWallet(): void {
   state.quoteReleased = false;
 }
 
+// Re-reads account + chain id from the wallet and re-renders. A failing read
+// keeps the previous value; renderWallet still runs.
+async function syncWallet(): Promise<void> {
+  const p = state.provider;
+  if (p === null) return;
+  state.account = await getConnectedAccount(p).catch(() => state.account);
+  state.chainId = await getChainId(p).catch(() => state.chainId);
+  renderWallet();
+}
+
 async function onConnect(): Promise<void> {
   const p = state.provider;
   if (p === null) return;
@@ -273,30 +283,16 @@ async function init(): Promise<void> {
     refreshAvailability(); // leaves every form input disabled
     return;
   }
-  // Restore an already-connected session (eth_accounts never prompts), so a
-  // reload lands back on the connected state instead of looking disconnected.
-  state.account = await getConnectedAccount(provider);
-  if (state.account !== null) state.chainId = await getChainId(provider);
-  renderWallet();
-  // Reload is the simplest correct reaction to wallet state changes: account,
-  // chain id and any in-flight quote are all rebuilt from scratch on load.
-  // But wallets emit accountsChanged right after eth_requestAccounts resolves,
-  // so reloading on that echo would undo the connect — compare first and
-  // reload only on an ACTUAL change.
-  provider.on?.('accountsChanged', (payload: unknown) => {
-    const accounts = payload as string[]; // EIP-1193: new permitted accounts
-    if ((accounts[0]?.toLowerCase() ?? null) !== state.account) location.reload();
-  });
-  // EIP-1193 chainChanged payload is the new chain id as 0x-hex. If it is
-  // malformed the comparison fails and we reload — the safe direction.
-  provider.on?.('chainChanged', (payload: unknown) => {
-    if (parseInt(payload as string, 16) !== state.chainId) location.reload();
-  });
+  // Wallet events are only hints to re-read wallet state (payload shapes
+  // differ across wallets); renderWallet() re-derives everything downstream.
+  provider.on?.('accountsChanged', () => void syncWallet());
+  provider.on?.('chainChanged', () => void syncWallet());
   connectBtn.addEventListener('click', () => void onConnect());
   switchBtn.addEventListener('click', () => void onSwitch());
   nameInput.addEventListener('input', onNameInput);
   yearsInput.addEventListener('input', scheduleQuote);
   renewBtn.addEventListener('click', () => void onRenew());
+  await syncWallet(); // restores an already-connected session (eth_accounts never prompts)
   refreshAvailability();
 }
 
