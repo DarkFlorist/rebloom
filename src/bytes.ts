@@ -1,5 +1,4 @@
-// Byte/hex conversion helpers. Hex strings in this project are always
-// '0x'-prefixed lowercase.
+// Byte/hex conversion helpers. Hex strings in this project are always '0x'-prefixed lowercase.
 
 const HEX_CHARS = '0123456789abcdef';
 

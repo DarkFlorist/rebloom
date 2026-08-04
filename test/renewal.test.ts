@@ -1,34 +1,15 @@
-// renewal.ts tests: method mapping, years validation, quote math and the exact
-// eth_sendTransaction shapes — all against a mock EIP-1193 provider (no
-// network). eth_call responses are routed by (target address, selector) to
-// canned hex; calldata expectations are built with the real encoders from
-// src/abi.ts (already cross-validated against micro-eth-signer in abi.test.ts).
+// renewal.ts tests: method mapping, years validation, quote math and the exact eth_sendTransaction shapes — all against a mock EIP-1193 provider (no network). eth_call responses are routed by (target address, selector) to canned hex; calldata expectations are built with the real encoders from src/abi.ts (already cross-validated against micro-eth-signer in abi.test.ts).
 
 import { describe, expect, test } from 'bun:test';
 
-import {
-  encodeAggregate3Value,
-  encodeEthRenew,
-  encodeExtendExpiry,
-  encodeGnsRenew,
-  u256,
-} from '../src/abi.js';
-import {
-  BASE_REGISTRAR,
-  ENS_REGISTRAR_CONTROLLER,
-  GNS_NAME_NFT,
-  MULTICALL3,
-  OPEN_RENEWAL_MANAGER,
-  SECONDS_PER_YEAR,
-  gnsFeePerYear,
-} from '../src/contracts.js';
+import { encodeAggregate3Value, encodeEthRenew, encodeExtendExpiry, encodeGnsRenew, u256 } from '../src/abi.js';
+import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, GNS_NAME_NFT, MULTICALL3, OPEN_RENEWAL_MANAGER, SECONDS_PER_YEAR, gnsFeePerYear } from '../src/contracts.js';
 import { gnsTokenId, labelhash, namehash } from '../src/namehash.js';
 import { parseName } from '../src/names.js';
 import { availableMethods, quoteRenewal, sendRenewal, trackTransaction, type TrackedTx } from '../src/renewal.js';
 import type { Eip1193Provider } from '../src/wallet.js';
 
-// Research-verified values: live rentPrice('petallock', 1y).base and a
-// far-future expiry (2030-03-18) so status is 'active' when tests run.
+// Research-verified values: live rentPrice('petallock', 1y).base and a far-future expiry (2030-03-18) so status is 'active' when tests run.
 const RENT_PRICE_BASE = 2_695_054_574_858_150n;
 const NAME_EXPIRES = 1_900_000_000n;
 const FROM = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -41,9 +22,7 @@ const SEL_EXPIRES_AT = '0x17c95709'; // expiresAt(uint256)
 
 type SentTx = { from: string; to: string; data: string; value?: string };
 
-// Mock EIP-1193 provider: records every eth_sendTransaction and routes
-// eth_call to `handlers["<to-lowercase>:<selector>"]`. Any unexpected request
-// throws, so a test fails loudly on surprise chain access.
+// Mock EIP-1193 provider: records every eth_sendTransaction and routes eth_call to `handlers["<to-lowercase>:<selector>"]`. Any unexpected request throws, so a test fails loudly on surprise chain access.
 function mockProvider(handlers: Record<string, string>): { provider: Eip1193Provider; sent: SentTx[] } {
   const sent: SentTx[] = [];
   const provider: Eip1193Provider = {
@@ -65,15 +44,9 @@ function mockProvider(handlers: Record<string, string>): { provider: Eip1193Prov
   return { provider, sent };
 }
 
-const rentPriceHandler = (base: bigint): Record<string, string> => ({
-  [`${ENS_REGISTRAR_CONTROLLER.toLowerCase()}:${SEL_RENT_PRICE}`]: '0x' + u256(base) + u256(0n),
-});
-const nameExpiresHandler = (expiry: bigint): Record<string, string> => ({
-  [`${BASE_REGISTRAR.toLowerCase()}:${SEL_NAME_EXPIRES}`]: '0x' + u256(expiry),
-});
-const expiresAtHandler = (expiry: bigint): Record<string, string> => ({
-  [`${GNS_NAME_NFT.toLowerCase()}:${SEL_EXPIRES_AT}`]: '0x' + u256(expiry),
-});
+const rentPriceHandler = (base: bigint): Record<string, string> => ({ [`${ENS_REGISTRAR_CONTROLLER.toLowerCase()}:${SEL_RENT_PRICE}`]: '0x' + u256(base) + u256(0n) });
+const nameExpiresHandler = (expiry: bigint): Record<string, string> => ({ [`${BASE_REGISTRAR.toLowerCase()}:${SEL_NAME_EXPIRES}`]: '0x' + u256(expiry) });
+const expiresAtHandler = (expiry: bigint): Record<string, string> => ({ [`${GNS_NAME_NFT.toLowerCase()}:${SEL_EXPIRES_AT}`]: '0x' + u256(expiry) });
 
 describe('availableMethods', () => {
   test('eth-2ld → paid controller only (no free extendExpiry footgun)', () => {
@@ -175,14 +148,9 @@ describe('sendRenewal — exact transaction shapes', () => {
     const tx = sent[0];
     expect(tx.to).toBe(MULTICALL3);
     expect(tx.value).toBe('0x' + (fee * BigInt(years)).toString(16));
-    // Per-call value must equal the fee exactly so renew()'s refund branch can
-    // never fire inside Multicall3 (refunded ETH would be stuck there).
+    // Per-call value must equal the fee exactly so renew()'s refund branch can never fire inside Multicall3 (refunded ETH would be stuck there).
     const renewData = encodeGnsRenew(gnsTokenId('foo'));
-    expect(tx.data).toBe(
-      encodeAggregate3Value(
-        Array.from({ length: years }, () => ({ target: GNS_NAME_NFT, allowFailure: false, value: fee, callData: renewData })),
-      ),
-    );
+    expect(tx.data).toBe(encodeAggregate3Value(Array.from({ length: years }, () => ({ target: GNS_NAME_NFT, allowFailure: false, value: fee, callData: renewData }))));
   });
 
   test('eth-open-renewal-manager: extendExpiry to uint64 max, NO value field', async () => {
@@ -203,10 +171,7 @@ type RawReceipt = { status: string; blockNumber: string; gasUsed: string } | nul
 const SUCCESS_RECEIPT = { status: '0x1', blockNumber: '0x10a', gasUsed: '0x5208' }; // block 266, 21000 gas
 const REVERTED_RECEIPT = { status: '0x0', blockNumber: '0x10a', gasUsed: '0x5208' };
 
-// Mock EIP-1193 provider for eth_getTransactionReceipt: shifts one scripted
-// response per call ('reject' makes that call reject), repeating the last
-// entry once the script is exhausted. Counts calls so tests can assert that
-// polling stops after a terminal update.
+// Mock EIP-1193 provider for eth_getTransactionReceipt: shifts one scripted response per call ('reject' makes that call reject), repeating the last entry once the script is exhausted. Counts calls so tests can assert that polling stops after a terminal update.
 function trackerProvider(script: Array<RawReceipt | 'reject'>): { provider: Eip1193Provider; callCount: () => number } {
   let count = 0;
   const provider: Eip1193Provider = {

@@ -1,10 +1,5 @@
-// Browser entry point for the ENS & .gwei renewal page. Three renewal paths,
-// all on Ethereum mainnet: paid .eth renewal via the ETH Registrar Controller,
-// free expiry extension for .eth (sub)names via the OpenRenewalManager, and
-// paid .gwei renewal via the GNS NameNFT (multi-year batched via Multicall3).
-// All chain access goes through the injected EIP-1193 wallet — the page holds
-// no keys and talks to no RPC directly. Dynamic text is written only via
-// textContent / DOM nodes — never innerHTML.
+// Browser entry point for the ENS & .gwei renewal page. Three renewal paths, all on Ethereum mainnet: paid .eth renewal via the ETH Registrar Controller, free expiry extension for .eth (sub)names via the OpenRenewalManager, and paid .gwei renewal via the GNS NameNFT (multi-year batched via Multicall3).
+// All chain access goes through the injected EIP-1193 wallet — the page holds no keys and talks to no RPC directly. Dynamic text is written only via textContent / DOM nodes — never innerHTML.
 
 import { parseName, type ParsedName } from './names.js';
 import { availableMethods, quoteRenewal, sendRenewal, trackTransaction, type Quote, type RenewalMethod } from './renewal.js';
@@ -50,9 +45,7 @@ const METHOD_LABELS: Record<RenewalMethod, string> = {
 };
 const METHOD_HINTS: Record<RenewalMethod, string> = {
   'eth-controller': 'Anyone can pay to renew any .eth name — you do not need to be the owner. Excess ETH is refunded by the controller.',
-  'eth-open-renewal-manager':
-    "Free. Extends a wrapped name's expiry as far as the parent allows. Only works if the name is wrapped and " +
-    'OpenRenewalManager is approved (or the CAN_EXTEND_EXPIRY fuse is burned) — otherwise the transaction reverts.',
+  'eth-open-renewal-manager': "Free. Extends a wrapped name's expiry as far as the parent allows. Only works if the name is wrapped and OpenRenewalManager is approved (or the CAN_EXTEND_EXPIRY fuse is burned) — otherwise the transaction reverts.",
   gns: 'Anyone can renew any .gwei name. Each year is one renew() call; multiple years are batched into a single transaction via Multicall3. Fees are burned.',
 };
 const STATUS_TEXT: Record<NonNullable<Quote['status']>, [string, string]> = { // status → [css class, text]
@@ -71,8 +64,7 @@ function currentMethod(): RenewalMethod | null {
   const checked = methodGroup.querySelector<HTMLInputElement>('input[name="method"]:checked');
   return checked === null ? null : (checked.value as RenewalMethod);
 }
-// The open-renewal-manager path ignores `years` (it always extends to uint64
-// max and lets the NameWrapper clamp), so report 1 for it.
+// The open-renewal-manager path ignores `years` (it always extends to uint64 max and lets the NameWrapper clamp), so report 1 for it.
 function currentYears(): number { return currentMethod() === 'eth-open-renewal-manager' ? 1 : yearsInput.valueAsNumber; }
 function refreshRenewButton(): void { renewBtn.disabled = !isReady() || state.parsed === null || state.sending || state.quoteReleased; }
 function refreshAvailability(): void {
@@ -99,13 +91,11 @@ function renderWallet(): void {
   state.quoteReleased = false;
 }
 
-// Re-reads account + chain id from the wallet and re-renders. A failing read
-// keeps the previous value; renderWallet still runs.
+// Re-reads account + chain id from the wallet and re-renders. A failing read keeps the previous value; renderWallet still runs.
 async function syncWallet(): Promise<void> {
   const p = state.provider;
   if (p === null) return;
-  // A wallet/chain change invalidates any in-flight tx tracker — the poll
-  // would hit the wrong chain.
+  // A wallet/chain change invalidates any in-flight tx tracker — the poll would hit the wrong chain.
   state.txSeq++;
   if (state.tracking) {
     state.tracking = false;
@@ -139,8 +129,7 @@ async function onSwitch(): Promise<void> {
   const p = state.provider;
   if (p === null) return;
   switchBtn.disabled = true;
-  // Whether the switch succeeds or the user rejects it, re-read the chain id:
-  // the banner simply reflects whatever the wallet reports afterwards.
+  // Whether the switch succeeds or the user rejects it, re-read the chain id: the banner simply reflects whatever the wallet reports afterwards.
   await switchToMainnet(p).catch(() => undefined);
   state.chainId = await getChainId(p).catch(() => state.chainId);
   switchBtn.disabled = false;
@@ -210,14 +199,8 @@ function scheduleQuote(): void {
 
 function renderQuote(q: Quote): void {
   const free = q.method === 'eth-open-renewal-manager';
-  // eth-controller shows the buffered maxFeeWei — the amount the wallet will
-  // actually ask for (feeWei + oracle-drift buffer); the rest is refunded.
-  const costText =
-    q.method === 'eth-controller' && q.maxFeeWei !== null
-      ? `Renewal cost: at most ${formatEth(q.maxFeeWei)} ETH (excess is refunded)`
-      : free
-        ? 'Renewal cost: 0 ETH (gas only)'
-        : `Renewal cost: ${formatEth(q.feeWei)} ETH`;
+  // eth-controller shows the buffered maxFeeWei — the amount the wallet will actually ask for (feeWei + oracle-drift buffer); the rest is refunded.
+  const costText = q.method === 'eth-controller' && q.maxFeeWei !== null ? `Renewal cost: at most ${formatEth(q.maxFeeWei)} ETH (excess is refunded)` : free ? 'Renewal cost: 0 ETH (gas only)' : `Renewal cost: ${formatEth(q.feeWei)} ETH`;
   const nodes: Node[] = [para(costText)];
   if (q.currentExpiryUnix !== null) {
     const [className, textContent] = q.status === null ? ['muted', 'unknown'] : STATUS_TEXT[q.status];
@@ -244,10 +227,7 @@ async function refreshQuote(): Promise<void> {
   } catch (err) {
     if (seq !== state.quoteSeq) return;
     state.quoteReleased = false;
-    // Renew stays available on quote failure: sendRenewal re-quotes the price
-    // fresh at send time, so a failed quote never blocks a real attempt. The
-    // message is shown verbatim — it may be an input-validation error (e.g.
-    // non-integer years), not a fetch failure.
+    // Renew stays available on quote failure: sendRenewal re-quotes the price fresh at send time, so a failed quote never blocks a real attempt. The message is shown verbatim — it may be an input-validation error (e.g. non-integer years), not a fetch failure.
     quotePanel.replaceChildren(para(errMessage(err), 'muted'));
   }
   refreshRenewButton();
@@ -263,8 +243,7 @@ async function onRenew(): Promise<void> {
     const hash = await sendRenewal(p, account, parsed, method, currentYears());
     const seq = ++state.txSeq; // a new submission supersedes any previous tracker
     state.tracking = true;
-    // Full hash in a <code> element: wraps (via .status overflow-wrap) and
-    // stays auditable/copyable.
+    // Full hash in a <code> element: wraps (via .status overflow-wrap) and stays auditable/copyable.
     const hashCode = Object.assign(document.createElement('code'), { textContent: hash });
     const live = Object.assign(document.createElement('span'), {
       id: 'tx-live', textContent: 'Waiting for confirmation… (polls your wallet, no external service)',
@@ -275,8 +254,7 @@ async function onRenew(): Promise<void> {
     const blockchair = Object.assign(document.createElement('a'), {
       href: `https://blockchair.com/ethereum/transaction/${hash}`, textContent: 'Blockchair', target: '_blank', rel: 'noopener',
     });
-    // Explorer links are conveniences only — the tracking above works without
-    // any external service, so neither explorer is a point of failure.
+    // Explorer links are conveniences only — the tracking above works without any external service, so neither explorer is a point of failure.
     const explorers = Object.assign(document.createElement('span'), { className: 'muted small' });
     explorers.append('Explorer links (optional): ', etherscan, ' · ', blockchair);
     statusEl.replaceChildren('Transaction submitted: ', hashCode, document.createElement('br'), live, document.createElement('br'), explorers);
@@ -333,8 +311,7 @@ async function init(): Promise<void> {
     refreshAvailability(); // leaves every form input disabled
     return;
   }
-  // Wallet events are only hints to re-read wallet state (payload shapes
-  // differ across wallets); renderWallet() re-derives everything downstream.
+  // Wallet events are only hints to re-read wallet state (payload shapes differ across wallets); renderWallet() re-derives everything downstream.
   provider.on?.('accountsChanged', () => void syncWallet());
   provider.on?.('chainChanged', () => void syncWallet());
   connectBtn.addEventListener('click', () => void onConnect());

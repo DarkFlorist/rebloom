@@ -1,24 +1,10 @@
-// ABI coder tests: research-verified selectors + full cross-validation of every
-// encoder/decoder against micro-eth-signer (devDependency, test-only).
-// Installed micro-eth-signer is npm 0.19.0: createContract lives at
-// 'micro-eth-signer/advanced/abi.js' and takes JSON ABI fragments (no parseAbi).
+// ABI coder tests: research-verified selectors + full cross-validation of every encoder/decoder against micro-eth-signer (devDependency, test-only).
+// Installed micro-eth-signer is npm 0.19.0: createContract lives at 'micro-eth-signer/advanced/abi.js' and takes JSON ABI fragments (no parseAbi).
 
 import { describe, expect, test } from 'bun:test';
 import { createContract } from 'micro-eth-signer/advanced/abi.js';
 
-import {
-  decodeEthRentPrice,
-  decodeUint256,
-  encodeAggregate3Value,
-  encodeEthRenew,
-  encodeEthRentPrice,
-  encodeExtendExpiry,
-  encodeGnsExpiresAt,
-  encodeGnsRenew,
-  encodeNameExpires,
-  functionSelector,
-  u256,
-} from '../src/abi.js';
+import { decodeEthRentPrice, decodeUint256, encodeAggregate3Value, encodeEthRenew, encodeEthRentPrice, encodeExtendExpiry, encodeGnsExpiresAt, encodeGnsRenew, encodeNameExpires, functionSelector, u256 } from '../src/abi.js';
 import { bytesToHex, hexToBytes } from '../src/bytes.js';
 import { GNS_NAME_NFT, ZERO_BYTES32 } from '../src/contracts.js';
 
@@ -150,8 +136,7 @@ const multicall3 = createContract([
   },
 ] as const);
 
-// Argument sets chosen to exercise edge cases: empty string, multi-word (>32
-// byte) string tails, zero and large numbers.
+// Argument sets chosen to exercise edge cases: empty string, multi-word (>32 byte) string tails, zero and large numbers.
 const LABELS = ['', 'vitalik', 'a'.repeat(32), 'b'.repeat(33), 'some-quite-long-label-name-over-two-words'];
 const DURATIONS = [0n, 31536000n, 123456789012345678901234567890n];
 const UINT256S = [0n, 1n, 2695054574858150n, (1n << 256n) - 1n];
@@ -175,8 +160,7 @@ describe('cross-validation vs micro-eth-signer', () => {
     }
   });
 
-  // micro-eth-signer calling convention: a function with a single input takes
-  // the value directly (not wrapped in an object).
+  // micro-eth-signer calling convention: a function with a single input takes the value directly (not wrapped in an object).
   test('encodeNameExpires', () => {
     for (const id of UINT256S) {
       const theirs = bytesToHex(baseRegistrar.nameExpires.encodeInput(id));
@@ -229,11 +213,8 @@ describe('cross-validation vs micro-eth-signer', () => {
       ],
     ];
     for (const calls of batches) {
-      // single input (the tuple array) is passed directly; tuple elements are
-      // objects keyed by component name.
-      const theirs = bytesToHex(
-        multicall3.aggregate3Value.encodeInput(calls.map((c) => ({ ...c, callData: hexToBytes(c.callData) }))),
-      );
+      // single input (the tuple array) is passed directly; tuple elements are objects keyed by component name.
+      const theirs = bytesToHex(multicall3.aggregate3Value.encodeInput(calls.map((c) => ({ ...c, callData: hexToBytes(c.callData) }))));
       expect(encodeAggregate3Value(calls)).toBe(theirs);
     }
     expect(() => encodeAggregate3Value([])).toThrow();
@@ -246,8 +227,7 @@ describe('cross-validation vs micro-eth-signer', () => {
       [1n, (1n << 256n) - 1n],
     ];
     for (const [base, premium] of cases) {
-      // our word encoding → their decodeOutput (single tuple output → the
-      // tuple object itself, keyed by component name)
+      // our word encoding → their decodeOutput (single tuple output → the tuple object itself, keyed by component name)
       const data = '0x' + u256(base) + u256(premium);
       const theirs = ethController.rentPrice.decodeOutput(hexToBytes(data));
       expect(theirs.base).toBe(base);

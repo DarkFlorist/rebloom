@@ -1,7 +1,4 @@
-// wallet.ts tests: getConnectedAccount and getTransactionReceipt against a
-// mock EIP-1193 provider (no network). The mocks record nothing beyond what
-// the assertions need — any unexpected method throws, so a test fails loudly
-// on surprise chain access.
+// wallet.ts tests: getConnectedAccount and getTransactionReceipt against a mock EIP-1193 provider (no network). The mocks record nothing beyond what the assertions need — any unexpected method throws, so a test fails loudly on surprise chain access.
 
 import { describe, expect, test } from 'bun:test';
 
@@ -34,8 +31,7 @@ describe('getConnectedAccount', () => {
   });
 });
 
-// Mock EIP-1193 provider: replies to eth_getTransactionReceipt with `response`
-// and records the requested hashes.
+// Mock EIP-1193 provider: replies to eth_getTransactionReceipt with `response` and records the requested hashes.
 function receiptProvider(response: unknown): { provider: Eip1193Provider; hashes: unknown[] } {
   const hashes: unknown[] = [];
   const provider: Eip1193Provider = {

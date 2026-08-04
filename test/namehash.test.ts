@@ -1,6 +1,4 @@
-// EIP-137 namehash + GNS token ID tests. The 'eth'/'gwei' vectors are the
-// well-known published values (also asserted in the PetalLock and gwei-names
-// repos), so a broken keccak would fail here immediately.
+// EIP-137 namehash + GNS token ID tests. The 'eth'/'gwei' vectors are the well-known published values (also asserted in the PetalLock and gwei-names repos), so a broken keccak would fail here immediately.
 
 import { describe, expect, test } from 'bun:test';
 
@@ -40,8 +38,7 @@ describe('gnsTokenId', () => {
   });
 
   test("snapshot: gnsTokenId('foo') is stable", () => {
-    // Derived once from first principles: keccak256(GWEI_NODE ++ keccak256('foo')),
-    // cross-checked with an independent @noble/hashes computation at authoring time.
+    // Derived once from first principles: keccak256(GWEI_NODE ++ keccak256('foo')), cross-checked with an independent @noble/hashes computation at authoring time.
     expect(gnsTokenId('foo')).toBe(0xb92dce5da819e477d6cf383bf7816cb68383d27b87cbd687f9fcab9d91a9aef0n);
   });
 });

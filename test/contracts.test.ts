@@ -1,21 +1,12 @@
-// Contract constants tests: EIP-55 checksum verification of every exported
-// address, and the exact GNS fee tier table.
+// Contract constants tests: EIP-55 checksum verification of every exported address, and the exact GNS fee tier table.
 
 import { describe, expect, test } from 'bun:test';
 
 import { keccak_256 } from '../vendor/noble-hashes/sha3.js';
 import { utf8ToBytes } from '../src/bytes.js';
-import {
-  BASE_REGISTRAR,
-  ENS_REGISTRAR_CONTROLLER,
-  GNS_NAME_NFT,
-  MULTICALL3,
-  OPEN_RENEWAL_MANAGER,
-  gnsFeePerYear,
-} from '../src/contracts.js';
+import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, GNS_NAME_NFT, MULTICALL3, OPEN_RENEWAL_MANAGER, gnsFeePerYear } from '../src/contracts.js';
 
-// Standard EIP-55: lowercase the hex address, keccak256 its ASCII form, and
-// uppercase each hex letter whose corresponding hash nibble is >= 8.
+// Standard EIP-55: lowercase the hex address, keccak256 its ASCII form, and uppercase each hex letter whose corresponding hash nibble is >= 8.
 // https://eips.ethereum.org/EIPS/eip-55
 function toEip55(address: string): string {
   const lower = address.toLowerCase().replace(/^0x/, '');

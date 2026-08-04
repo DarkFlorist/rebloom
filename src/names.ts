@@ -1,7 +1,5 @@
-// Name parsing and validation. Deliberately ASCII-only: no UTS-46
-// normalization is performed, so non-ASCII names are rejected outright.
-// Renewing a wrongly-normalized name burns ETH, and rejecting them keeps this
-// code small and auditable — the same approach PetalLock takes.
+// Name parsing and validation. Deliberately ASCII-only: no UTS-46 normalization is performed, so non-ASCII names are rejected outright.
+// Renewing a wrongly-normalized name burns ETH, and rejecting them keeps this code small and auditable — the same approach PetalLock takes.
 
 export type ParsedName =
   | { kind: 'eth-2ld'; label: string } // e.g. "vitalik.eth"
@@ -11,8 +9,7 @@ export type ParsedName =
 // One label: ASCII alnum, interior hyphens allowed, no leading/trailing hyphen.
 const LABEL_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 
-// Parses user input into a ParsedName. Throws Error with a user-facing
-// message on any invalid input.
+// Parses user input into a ParsedName. Throws Error with a user-facing message on any invalid input.
 export function parseName(input: string): ParsedName {
   const name = input.trim().toLowerCase();
   if (name === '') throw new Error('Enter a name, e.g. "vitalik.eth" or "foo.gwei".');
@@ -27,19 +24,13 @@ export function parseName(input: string): ParsedName {
   const labels = body.split('.');
   for (const label of labels) {
     if (!LABEL_RE.test(label)) {
-      throw new Error(
-        `Invalid label "${label}" — labels may only contain a-z, 0-9 and interior hyphens ` +
-          '(ASCII only; no leading/trailing hyphen, no empty labels, no unicode).',
-      );
+      throw new Error(`Invalid label "${label}" — labels may only contain a-z, 0-9 and interior hyphens (ASCII only; no leading/trailing hyphen, no empty labels, no unicode).`);
     }
   }
 
   if (isGwei) {
     if (labels.length !== 1) {
-      throw new Error(
-        `"${name}" is a .gwei subdomain — only top-level .gwei renewals are supported ` +
-          '(subdomains go through the SubdomainRegistrar, which is out of scope).',
-      );
+      throw new Error(`"${name}" is a .gwei subdomain — only top-level .gwei renewals are supported (subdomains go through the SubdomainRegistrar, which is out of scope).`);
     }
     return { kind: 'gns', label: labels[0] }; // length >= 1 is guaranteed by LABEL_RE
   }
