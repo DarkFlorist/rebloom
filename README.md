@@ -1,8 +1,8 @@
-# ENS & .gwei Name Renewal
+# .gwei & .eth Name Renewal
 
 A tiny web page for renewing Ethereum names. Connect your browser wallet, type a name, renew it. Nothing else.
 
-**What it supports**
+## What it supports
 
 - **.gwei names** ([gwei.domains](https://gwei.domains/)) — renew one or many years in a single transaction.
 - **.eth names** (ENS) — pay to extend a registration. Anyone can renew any name, not just the owner.
@@ -10,13 +10,13 @@ A tiny web page for renewing Ethereum names. Connect your browser wallet, type a
 
 Ethereum mainnet only.
 
-**Why you might care**
+## Why you might care
 
 - **Minimal.** The whole app is a handful of small, readable files. No frameworks, no bundler, no heavy Ethereum libraries.
 - **Auditable.** The only third-party code shipped to your browser is three small vendored files from Paul Miller's `@noble/hashes`. Everything else is in this repository and is written to be read.
 - **Self-reliant.** The page talks only to your own wallet. It works even in heavily censored environments — block explorer external links are optional.
 
-**Run it**
+## Run it
 
 ```
 bun install && bun run vendor && bun run build

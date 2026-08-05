@@ -114,6 +114,19 @@ function renew(uint256 tokenId) public payable nonReentrant {
 Minor inconsistency spotted (not renewal-related): `sdk/src/constants.ts` says `MAX_SUBDOMAIN_DEPTH = 5`
 while the contract uses 10 — contract is authoritative.
 
+### 1.5 Reverse resolution & ownership reads (added 2026-08-05; source/4byte-verified, not live-called)
+
+- **Reverse:** `NameNFT.reverseResolve(address) view returns (string)`, selector **`0x9af8b7aa`**
+  (4byte id 908657; SDK `client.ts` `REVERSE_RESOLVE`; snap `constants.ts` `REVERSE_RESOLVE_SELECTOR`).
+  Contract source (`src/NameNFT.sol`, commit `0a59cf96`):
+  `tokenId = primaryName[addr]; if (tokenId == 0 || !_isActive(tokenId) || resolve(tokenId) != addr) return "";`
+  `return string.concat(_buildFullName(tokenId), ".gwei");`
+  — the forward check happens **inside the contract**, so a single `eth_call` is both lookup and verification.
+  Primary names are set by users via `setPrimaryName(tokenId)` (must be token owner or the address the token resolves to).
+  The official dapp labels the connected wallet exactly this way: `rc.reverseResolve(connectedAddress)` → `displayName.toLowerCase()` (`dapp/gweiNS.html` ~line 2357).
+- **Ownership:** NameNFT is a plain ERC-721 — `ownerOf(uint256 tokenId)` (sel. `0x6352211e`) is the only
+  authority over a `.gwei` name; there is no ENS-style separate manager role.
+
 ---
 
 ## Part 2 — ENS .eth renewal context (for the same dApp)
