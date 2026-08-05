@@ -6,9 +6,23 @@
 //          https://github.com/ensdomains/ens-contracts/blob/main/deployments/mainnet/ETHRegistrarController.json
 export const ENS_REGISTRAR_CONTROLLER = '0x59E16fcCd424Cc24e280Be16E11Bcd56fb0CE547';
 
-// ENS Base Registrar Implementation. nameExpires(uint256) view returns (uint256).
+// ENS Base Registrar Implementation. nameExpires(uint256) view returns (uint256); also the ERC-721 ownerOf(uint256) for .eth 2LD registrant lookups.
 // Source: https://docs.ens.domains/learn/deployments
 export const BASE_REGISTRAR = '0x57f1887a8BF19b14fC0dF6Fd9B2acc9Af147eA85';
+
+// ENS Registry (the root registry every ENS name lives in). owner(bytes32) view returns (address) — the name's manager; resolver(bytes32) view returns (address).
+// Sources: https://docs.ens.domains/learn/deployments
+//          research/openrenewal-and-ens.md §2.2 (constructor wiring of both registrar controllers)
+export const ENS_REGISTRY = '0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e';
+
+// ENS NameWrapper. Wrapped names report the registry/BaseRegistrar owner as this contract; the effective owner is ownerOf(uint256(node)) on the wrapper (its ERC-1155 exposes a singular ownerOf per name).
+// Source: research/openrenewal-and-ens.md §1.1, §2.6 (deployments/mainnet/NameWrapper.json + ENS docs)
+export const NAME_WRAPPER = '0xD4416b13d2b3a9aBae7AcD5D6C2BbDBE25686401';
+
+// ENS Universal Resolver (ENSIP-23). reverse(bytes,uint256) view returns (string primary, address resolver, address reverseResolver) — performs ENSIP-19 primary-name resolution (classic reverse records AND the standalone reverse registrars) and reverts ReverseAddressMismatch when the reverse record fails forward verification, ResolverNotFound when there is no record.
+// Sources: https://docs.ens.domains/learn/deployments (Universal Resolver)
+//          research/openrenewal-and-ens.md §5.2 (live-verified 2026-08-05)
+export const ENS_UNIVERSAL_RESOLVER = '0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe';
 
 // Dark Florist PetalLock OpenRenewalManager: extendExpiry(bytes32 parentNode, bytes32 labelhash, uint64 expiry) — non-payable permissionless pass-through to the ENS NameWrapper. Handles no ETH.
 // Source: https://github.com/DarkFlorist/PetalLock/blob/main/solidity/contracts/PetalLock.sol (hardcoded constant)

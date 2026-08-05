@@ -260,3 +260,33 @@ File: `app/ts/utils/ensUtils.ts` (`isValidEnsSubDomain`) + `app/ts/components/Ap
 4. **`available("petallock") = true`** surprised me (suggests petallock.eth is currently unregistered/released); verified the encoding against known-registered names. Not a contract-fact issue, just noted.
 5. PetalLock's `rentPrice` call passing `"name.eth"` instead of the label is presented as a *bug/quirk* (my analysis of string-length pricing tiers), not something they document.
 6. RPC dependence: the live checks used `ethereum.dark.florist` (operated by Dark Florist, the PetalLock authors) cross-checked with `eth.drpc.org`; both agreed on all controller/NameWrapper authorization reads.
+
+---
+
+## 5. Ownership roles & ENS reverse resolution (added 2026-08-05; source/4byte-verified, not live-called)
+
+Reads the dApp uses for ownership feedback and for showing the connected account's primary ENS name.
+
+### 5.1 Who owns/manages an ENS name
+
+- **Manager:** ENS Registry `0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e` `owner(bytes32 node)` (sel. `0x02571be3`, 4byte id 4671). Never reverts; zero address = no record.
+- **Registrant (2LD "owner"):** BaseRegistrar `ownerOf(uint256(keccak256(label)))` (ERC-721, sel. `0x6352211e`, 4byte id 9100). Reverts for never-registered labels; a name past grace keeps its last owner until re-registered (stale but harmless for display).
+- **Wrapped names:** both reads report the NameWrapper `0xD4416b13d2b3a9aBae7AcD5D6C2BbDBE25686401` itself; the effective owner of BOTH roles is the wrapper's `ownerOf(uint256(namehash(fullName)))` (its ERC-1155 exposes a singular per-name `ownerOf`).
+- **Unwrapped subnames:** the registry owner is the only authority — it plays both roles.
+
+### 5.2 ENS primary-name (reverse) resolution — live-verified 2026-08-05 (ethereum.zoltu.io)
+
+**Why the naive ENSIP-3 walk is insufficient:** ENSIP-19 (final) moved primary-name storage beyond the classic resolver record on `<addr>.addr.reverse` — names may now live in *standalone reverse registrars* (registry-independent `address → name` mappings), which the classic walk `Registry.resolver(<addr>.addr.reverse) → name()` cannot see. Verified live: account `0x93d600ef830e5276bf54a9af365f83c597a0f0df` has NO owner/resolver on its reverse node (both zero), yet official ENS tooling shows primary name `micah.darkflorist.eth` — stored in the Default Reverse Registrar. Account `0xed1e06b49c53293a1321dd47abf8d50f9be77e11` (`micah.zoltu.eth`) uses the classic path (Public Resolver set on its reverse node, `name()` returns the name).
+
+**The dApp resolves ENS primary names via the Universal Resolver — one call, reverse read + forward verification included (ENSIP-23 / ENSIP-19):**
+
+- Universal Resolver `0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe` (https://docs.ens.domains/learn/deployments).
+- `reverse(bytes lookupAddress, uint256 coinType) view returns (string primary, address resolver, address reverseResolver)` — selector **`0x5d78a217`** (verified against the deployed contract). coinType **60** = Ethereum mainnet (per ENSIP-9/19).
+- Reverts treated as "no verified name": `ResolverNotFound(bytes)` (`0x77209fe8`) when no record exists; `ReverseAddressMismatch(string,bytes)` (`0xef9c03ce`) when the record does not resolve back to the address (the UR does the forward check internally); potentially `OffchainLookup` for offchain-resolving names.
+- Live checks: `UR.reverse(0xed1e…, 60)` → `"micah.zoltu.eth"` (reverseResolver = Public Resolver `0xF29100983E058B709F3D539b0c765937B804AC15`); `UR.reverse(0x93d6…, 60)` → `"micah.darkflorist.eth"` (reverseResolver = `0xa7d635c8de9a58a228aa69353a1699c7cc240dcf`, the ENSIP-19 wildcard resolver registered at `reverse`).
+
+Supporting facts (same live session):
+
+- Default Reverse Registrar `0x283F227c4Bd38ecE252C4Ae7ECE650B0e913f1f9`: `nameForAddr(address)` (sel. `0x4ec3bd23`) held `"micah.darkflorist.eth"` for the darkflorist account, `""` for the zoltu account.
+- L1 Reverse Registrar `0xa58E81fe9b61B5c3fE2AFD33CF304c454AbFc7Cb` owns `addr.reverse`; its `nameForAddr(address)` **reverted** for both accounts (the deployed L1 registrar predates the standalone-registrar read interface).
+- The wildcard resolver's documented fallback order (`contracts/reverseResolver/ETHReverseResolver.sol`, ens-contracts `55b0eb76`): L1 reverse registrar `nameForAddr` → classic `name()` record on the reverse node → Default Reverse Registrar `nameForAddr`.

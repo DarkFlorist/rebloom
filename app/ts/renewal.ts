@@ -162,8 +162,8 @@ export async function sendRenewal(p: Eip1193Provider, from: string, parsed: Pars
 
 // --- Transaction tracking ---
 
-// Poll cadence for receipt reads: cheaper and more responsive than waiting a full ~12s mainnet block — eth_getTransactionReceipt is a cheap local read for the wallet's node.
-export const TX_POLL_INTERVAL_MS = 4000;
+// Poll cadence for receipt reads: once per mainnet block (~12s) — a transaction cannot confirm more frequently than the block time, so polling faster only wastes reads.
+export const TX_POLL_INTERVAL_MS = 12_000;
 // Give up waiting after 5 minutes and report 'unknown' instead of polling forever.
 export const TX_TRACK_TIMEOUT_MS = 5 * 60_000;
 

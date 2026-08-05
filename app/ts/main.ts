@@ -3,9 +3,10 @@
 
 import { parseName, type ParsedName } from './names.js';
 import { availableMethods, quoteRenewal, sendRenewal, trackTransaction, type Quote, type RenewalMethod } from './renewal.js';
+import { lookupOwnership, lookupReverseName, type NameOwnership } from './lookup.js';
 import { getChainId, getConnectedAccount, getInjectedProvider, requestAccount, switchToMainnet, type Eip1193Provider } from './wallet.js';
 import { formatDate, formatEth } from './format.js';
-import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, GNS_NAME_NFT, MAX_ETH_YEARS, MAX_GNS_YEARS_PER_TX, MULTICALL3, OPEN_RENEWAL_MANAGER } from './contracts.js';
+import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, ENS_REGISTRY, ENS_UNIVERSAL_RESOLVER, GNS_NAME_NFT, MAX_ETH_YEARS, MAX_GNS_YEARS_PER_TX, MULTICALL3, NAME_WRAPPER, OPEN_RENEWAL_MANAGER } from './contracts.js';
 
 // Fail fast on HTML drift: a missing element is a bug, not a runtime condition.
 function el<T extends HTMLElement>(id: string): T {
@@ -17,7 +18,7 @@ function el<T extends HTMLElement>(id: string): T {
 const connectBtn = el<HTMLButtonElement>('connect-btn'), switchBtn = el<HTMLButtonElement>('switch-btn'), renewBtn = el<HTMLButtonElement>('renew-btn');
 const nameInput = el<HTMLInputElement>('name-input'), yearsInput = el<HTMLInputElement>('years-input');
 const accountLabel = el<HTMLSpanElement>('account-label'), statusEl = el<HTMLParagraphElement>('status');
-const nameError = el<HTMLParagraphElement>('name-error'), nameInfo = el<HTMLParagraphElement>('name-info'), methodHint = el<HTMLParagraphElement>('method-hint');
+const nameError = el<HTMLParagraphElement>('name-error'), nameInfo = el<HTMLParagraphElement>('name-info'), ownerInfo = el<HTMLParagraphElement>('owner-info'), methodHint = el<HTMLParagraphElement>('method-hint');
 const noWalletNotice = el<HTMLParagraphElement>('no-wallet-notice');
 const networkBanner = el<HTMLDivElement>('network-banner'), downstream = el<HTMLDivElement>('downstream'), methodGroup = el<HTMLDivElement>('method-group');
 const yearsRow = el<HTMLDivElement>('years-row'), quotePanel = el<HTMLDivElement>('quote-panel'), contractsList = el<HTMLDivElement>('contracts-list');
@@ -31,12 +32,18 @@ type UiState = {
   quoteReleased: boolean; // last quote: name is released → block Renew
   quoteSeq: number; // monotonic quote request id; stale responses are dropped
   quoteTimer: ReturnType<typeof setTimeout> | undefined;
+  ownership: NameOwnership | null; // last ownership lookup for the current name
+  ownershipNames: { owner: string | null; manager: string | null } | null; // reverse-resolved display names for the owner/manager addresses (progressive enhancement of the not-yours warning)
+  ownerSeq: number; // monotonic ownership request id; stale responses are dropped
+  ownerTimer: ReturnType<typeof setTimeout> | undefined;
+  reverseName: string | null; // reverse-resolved primary name of the connected account (.gwei preferred over .eth)
+  reverseSeq: number; // monotonic reverse-lookup id; stale responses are dropped
   txSeq: number; // monotonic tx-tracker id; stale tracker updates are dropped
   tracking: boolean; // a tx tracker is actively polling (no terminal update yet)
 };
 const state: UiState = {
   provider: null, account: null, chainId: null, parsed: null, sending: false, quoteReleased: false,
-  quoteSeq: 0, quoteTimer: undefined, txSeq: 0, tracking: false,
+  quoteSeq: 0, quoteTimer: undefined, ownership: null, ownershipNames: null, ownerSeq: 0, ownerTimer: undefined, reverseName: null, reverseSeq: 0, txSeq: 0, tracking: false,
 };
 
 const METHOD_LABELS: Record<RenewalMethod, string> = {
@@ -75,28 +82,49 @@ function refreshAvailability(): void {
 }
 
 // --- Wallet / network ---
+// The reverse-resolved primary name when known (.gwei preferred), otherwise the full lowercase address (state.account is already lowercased). When a name is shown, the address moves to the title tooltip. #account-label's CSS ellipsizes only when space is genuinely tight.
+function renderAccountLabel(): void {
+  if (state.account === null) return;
+  accountLabel.textContent = state.reverseName ?? state.account;
+  accountLabel.title = state.reverseName !== null ? state.account : '';
+}
+
+// Reverse-resolves the connected account (read-only; .gwei preferred over .eth). Async — the label shows the plain address until the lookup lands.
+async function refreshReverseName(): Promise<void> {
+  const p = state.provider, account = state.account;
+  if (p === null || account === null || !isReady()) return;
+  const seq = ++state.reverseSeq;
+  // A failed lookup is indistinguishable from "no name set" — the plain address is the safe fallback.
+  const result = await lookupReverseName(p, account).catch(() => null);
+  if (seq !== state.reverseSeq) return; // superseded by a wallet change — drop it
+  state.reverseName = result === null ? null : result.name;
+  renderAccountLabel();
+}
+
 function renderWallet(): void {
   const connected = state.account !== null;
   connectBtn.hidden = connected;
   accountLabel.hidden = !connected;
-  // Full lowercase address (state.account is already lowercased); #account-label's CSS ellipsizes it only when space is genuinely tight.
-  if (state.account !== null) accountLabel.textContent = state.account;
+  renderAccountLabel();
   networkBanner.hidden = !connected || state.chainId === 1;
   refreshAvailability();
   if (isReady()) {
-    if (state.parsed !== null) scheduleQuote();
+    if (state.parsed !== null) {
+      scheduleQuote();
+      scheduleOwnership();
+    }
+    void refreshReverseName();
     return;
   }
-  // Not on mainnet (or disconnected): no chain reads, drop any stale quote.
+  // Not on mainnet (or disconnected): no chain reads, drop any stale quote and lookups.
   cancelPendingQuote(); quotePanel.replaceChildren();
+  cancelPendingOwnership(); state.ownership = null; state.ownershipNames = null; ownerInfo.hidden = true;
+  state.reverseSeq++; state.reverseName = null; renderAccountLabel();
   state.quoteReleased = false;
 }
 
-// Re-reads account + chain id from the wallet and re-renders. A failing read keeps the previous value; renderWallet still runs.
-async function syncWallet(): Promise<void> {
-  const p = state.provider;
-  if (p === null) return;
-  // A wallet/chain change invalidates any in-flight tx tracker — the poll would hit the wrong chain.
+// Stops the in-flight tx tracker, if any: after a genuine wallet/chain change the receipt poll would hit the wrong chain (or track a tx submitted from a different account's context).
+function stopTracking(): void {
   state.txSeq++;
   if (state.tracking) {
     state.tracking = false;
@@ -106,8 +134,19 @@ async function syncWallet(): Promise<void> {
       live.textContent = 'Stopped tracking — wallet state changed; the transaction may still confirm on mainnet.';
     }
   }
-  state.account = await getConnectedAccount(p).catch(() => state.account);
-  state.chainId = await getChainId(p).catch(() => state.chainId);
+}
+
+// Re-reads account + chain id from the wallet and re-renders. A failing read keeps the previous value; renderWallet still runs.
+// Wallet events are only hints, and wallets fire spurious no-op accountsChanged/chainChanged events (e.g. on transaction submission) — so the tracker is stopped only when the account or chain ACTUALLY changed; a no-op event must never kill an in-flight track.
+async function syncWallet(): Promise<void> {
+  const p = state.provider;
+  if (p === null) return;
+  const account = await getConnectedAccount(p).catch(() => state.account);
+  const chainId = await getChainId(p).catch(() => state.chainId);
+  const changed = account !== state.account || chainId !== state.chainId;
+  state.account = account;
+  state.chainId = chainId;
+  if (changed) stopTracking();
   renderWallet();
 }
 
@@ -169,7 +208,8 @@ function renderMethods(parsed: ParsedName): void {
 function onNameInput(): void {
   state.parsed = null; state.quoteReleased = false;
   cancelPendingQuote(); quotePanel.replaceChildren();
-  nameError.hidden = nameInfo.hidden = downstream.hidden = true;
+  cancelPendingOwnership(); state.ownership = null; state.ownershipNames = null;
+  nameError.hidden = nameInfo.hidden = ownerInfo.hidden = downstream.hidden = true;
   try {
     const parsed = parseName(nameInput.value);
     state.parsed = parsed;
@@ -178,6 +218,7 @@ function onNameInput(): void {
     renderMethods(parsed);
     downstream.hidden = false;
     scheduleQuote();
+    scheduleOwnership();
   } catch (err) {
     nameError.textContent = errMessage(err);
     nameError.hidden = false;
@@ -232,6 +273,83 @@ async function refreshQuote(): Promise<void> {
     quotePanel.replaceChildren(para(errMessage(err), 'muted'));
   }
   refreshRenewButton();
+}
+
+// --- Ownership feedback (anti-typo guard) ---
+// Anyone may renew any name, so ownership is never a blocker — this only tells the user whether the parsed name belongs to their connected account, to catch typos that would extend someone else's name.
+function cancelPendingOwnership(): void {
+  if (state.ownerTimer !== undefined) clearTimeout(state.ownerTimer);
+  state.ownerSeq++; // invalidate any in-flight response
+}
+
+// Re-check ownership 600ms after the last name/wallet change (same debounce cadence as quotes).
+function scheduleOwnership(): void {
+  cancelPendingOwnership();
+  state.ownerTimer = setTimeout(() => void refreshOwnership(), 600);
+}
+
+function renderOwnership(): void {
+  const o = state.ownership, account = state.account;
+  if (o === null || account === null) {
+    ownerInfo.hidden = true;
+    return;
+  }
+  const youOwn = o.owner !== null && o.owner === account;
+  const youManage = o.manager !== null && o.manager === account;
+  let className = 'muted';
+  const lines: string[] = [];
+  if (o.owner === null && o.manager === null) {
+    lines.push('No ownership record found on-chain — the name may not be registered.');
+  } else if (youOwn && (o.manager === null || youManage)) {
+    className = 'ok';
+    lines.push(o.manager === null ? 'Owned by the connected account.' : 'Owned and managed by the connected account.');
+  } else if (youManage && o.owner === null) {
+    className = 'ok';
+    lines.push('Managed by the connected account (owner unknown).');
+  } else if (youOwn) {
+    className = 'warn';
+    lines.push(`Owned by the connected account, but managed by ${o.manager}.`);
+  } else if (youManage) {
+    className = 'warn';
+    lines.push(`Managed by the connected account, but owned by ${o.owner}.`);
+  } else {
+    className = 'warn';
+    lines.push('This name is not owned by you.  Anyone can renew this name, but verify the spelling before doing so.');
+    // Reverse-resolved names replace the hex once the lookup lands (state.ownershipNames); absent roles are omitted (.gwei has no manager).
+    const ownerDisplay = state.ownershipNames?.owner ?? o.owner;
+    const managerDisplay = state.ownershipNames?.manager ?? o.manager;
+    if (ownerDisplay !== null) lines.push(`Owner: ${ownerDisplay}`);
+    if (managerDisplay !== null) lines.push(`Manager: ${managerDisplay}`);
+  }
+  ownerInfo.className = `small ${className}`;
+  // Lines are joined with <br> elements — text nodes only, never innerHTML.
+  ownerInfo.replaceChildren(...lines.flatMap((line, i) => (i === 0 ? [document.createTextNode(line)] : [document.createElement('br'), document.createTextNode(line)])));
+  ownerInfo.hidden = false;
+}
+
+async function refreshOwnership(): Promise<void> {
+  const p = state.provider, parsed = state.parsed;
+  if (p === null || !isReady() || parsed === null) return;
+  const seq = ++state.ownerSeq;
+  // lookupOwnership maps every per-call failure to null already; this catch is only for something truly unexpected (e.g. malformed return data) — treat it as "unknown" rather than nagging.
+  const ownership = await lookupOwnership(p, parsed).catch(() => ({ owner: null, manager: null }));
+  if (seq !== state.ownerSeq) return; // superseded by a newer request — drop it
+  state.ownership = ownership;
+  state.ownershipNames = null;
+  renderOwnership();
+  // Progressive enhancement: only the not-yours warning shows owner/manager strings — reverse-resolve those addresses and re-render with names where available (deduped: subnames report the same address for both roles).
+  const account = state.account;
+  if (account === null || ownership.owner === account || ownership.manager === account) return;
+  const addresses = [...new Set([ownership.owner, ownership.manager].filter((a): a is string => a !== null))];
+  if (addresses.length === 0) return;
+  const names = new Map<string, string | null>();
+  await Promise.all(addresses.map(async (address) => {
+    const result = await lookupReverseName(p, address).catch(() => null);
+    names.set(address, result === null ? null : result.name);
+  }));
+  if (seq !== state.ownerSeq) return; // superseded by a newer request — drop it
+  state.ownershipNames = { owner: ownership.owner === null ? null : names.get(ownership.owner) ?? null, manager: ownership.manager === null ? null : names.get(ownership.manager) ?? null };
+  renderOwnership();
 }
 
 // --- Sending the renewal ---
@@ -289,9 +407,12 @@ async function onRenew(): Promise<void> {
 function buildContractsFooter(): void {
   const entries: [string, string][] = [
     ['ENS Registrar Controller', ENS_REGISTRAR_CONTROLLER],
-    ['Base Registrar (expiry lookup)', BASE_REGISTRAR],
+    ['Base Registrar (expiry & .eth owner lookup)', BASE_REGISTRAR],
+    ['ENS Registry (manager lookup)', ENS_REGISTRY],
+    ['ENS Universal Resolver (primary-name reverse lookups)', ENS_UNIVERSAL_RESOLVER],
+    ['ENS NameWrapper (wrapped-name owner lookup)', NAME_WRAPPER],
     ['OpenRenewalManager', OPEN_RENEWAL_MANAGER],
-    ['GNS NameNFT', GNS_NAME_NFT],
+    ['GNS NameNFT (incl. .gwei reverse resolution)', GNS_NAME_NFT],
     ['Multicall3 (only for multi-year .gwei)', MULTICALL3],
   ];
   for (const [role, address] of entries) {

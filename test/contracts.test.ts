@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { keccak_256 } from '../app/vendor/noble-hashes/sha3.js';
 import { utf8ToBytes } from '../app/ts/bytes.js';
-import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, GNS_NAME_NFT, MULTICALL3, OPEN_RENEWAL_MANAGER, gnsFeePerYear } from '../app/ts/contracts.js';
+import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, ENS_REGISTRY, ENS_UNIVERSAL_RESOLVER, GNS_NAME_NFT, MULTICALL3, NAME_WRAPPER, OPEN_RENEWAL_MANAGER, gnsFeePerYear } from '../app/ts/contracts.js';
 
 // Standard EIP-55: lowercase the hex address, keccak256 its ASCII form, and uppercase each hex letter whose corresponding hash nibble is >= 8.
 // https://eips.ethereum.org/EIPS/eip-55
@@ -24,6 +24,9 @@ describe('address constants are valid EIP-55 checksummed', () => {
   const addresses: Array<[string, string]> = [
     ['ENS_REGISTRAR_CONTROLLER', ENS_REGISTRAR_CONTROLLER],
     ['BASE_REGISTRAR', BASE_REGISTRAR],
+    ['ENS_REGISTRY', ENS_REGISTRY],
+    ['NAME_WRAPPER', NAME_WRAPPER],
+    ['ENS_UNIVERSAL_RESOLVER', ENS_UNIVERSAL_RESOLVER],
     ['OPEN_RENEWAL_MANAGER', OPEN_RENEWAL_MANAGER],
     ['GNS_NAME_NFT', GNS_NAME_NFT],
     ['MULTICALL3', MULTICALL3],

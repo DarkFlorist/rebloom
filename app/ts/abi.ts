@@ -100,6 +100,27 @@ export function encodeExtendExpiry(parentNode: Uint8Array, labelHash: Uint8Array
   return functionSelector('extendExpiry(bytes32,bytes32,uint64)') + bytes32Word(parentNode) + bytes32Word(labelHash) + u256(expiry);
 }
 
+// owner(bytes32) — ENS Registry: a name's manager.
+export function encodeRegistryOwner(node: Uint8Array): string {
+  return functionSelector('owner(bytes32)') + bytes32Word(node);
+}
+
+// ownerOf(uint256) — ERC-721 (Base Registrar, GNS NameNFT) and the ENS NameWrapper's per-name owner read.
+export function encodeOwnerOf(tokenId: bigint): string {
+  return functionSelector('ownerOf(uint256)') + u256(tokenId);
+}
+
+// reverseResolve(address) — GNS NameNFT: the caller's primary .gwei name, "" unless it resolves back to the address (forward check done on-chain).
+export function encodeGnsReverseResolve(address: string): string {
+  return functionSelector('reverseResolve(address)') + addressWord(address);
+}
+
+// reverse(bytes,uint256) — ENS Universal Resolver (ENSIP-23): the primary name for an (address, coinType) pair. Reverts when no verified name exists. coinType 60 = Ethereum mainnet (ENSIP-9/19).
+// Layout: heads [bytes offset, coinType], then the 20-byte address as a dynamic-bytes tail.
+export function encodeUrReverse(address: string, coinType: bigint): string {
+  return functionSelector('reverse(bytes,uint256)') + u256(64n) + u256(coinType) + dynamicTail(hexToBytes(addressWord(address).slice(24)));
+}
+
 // aggregate3Value((address,bool,uint256,bytes)[]) — Multicall3.
 // Encoding: arg head = offset (0x20) to the array tail; tail = length word, then an offset table (offsets relative to the start of the table, i.e. the word right after the length), then the tuple encodings. Each tuple has 4 head words (address, bool, uint256, bytes offset=0x80) plus the bytes tail.
 export function encodeAggregate3Value(calls: ReadonlyArray<{ target: string; allowFailure: boolean; value: bigint; callData: string }>): string {
@@ -123,4 +144,22 @@ export function decodeUint256(data: string): bigint {
   const s = strip0x(data);
   if (s.length < 64) throw new Error('decodeUint256: expected at least 1 word');
   return BigInt('0x' + s.slice(0, 64));
+}
+
+// Decodes the first 32-byte word of return data as an address (last 20 bytes of the word), returned lowercase 0x-prefixed.
+export function decodeAddress(data: string): string {
+  const s = strip0x(data);
+  if (s.length < 64) throw new Error('decodeAddress: expected at least 1 word');
+  return '0x' + s.slice(24, 64).toLowerCase();
+}
+
+// Decodes return data as an ABI string: head word = byte offset to the tail; tail = length word + UTF-8 bytes.
+export function decodeString(data: string): string {
+  const s = strip0x(data);
+  if (s.length < 64) throw new Error('decodeString: expected at least 1 word');
+  const offset = Number(decodeUint256(s.slice(0, 64))) * 2; // bytes → hex chars
+  if (s.length < offset + 64) throw new Error('decodeString: string tail out of bounds');
+  const length = Number(decodeUint256(s.slice(offset, offset + 64)));
+  if (s.length < offset + 64 + length * 2) throw new Error('decodeString: string data out of bounds');
+  return new TextDecoder().decode(hexToBytes(s.slice(offset + 64, offset + 64 + length * 2)));
 }

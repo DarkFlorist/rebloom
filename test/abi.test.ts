@@ -4,8 +4,8 @@
 import { describe, expect, test } from 'bun:test';
 import { createContract } from 'micro-eth-signer/advanced/abi.js';
 
-import { decodeEthRentPrice, decodeUint256, encodeAggregate3Value, encodeEthRenew, encodeEthRentPrice, encodeExtendExpiry, encodeGnsExpiresAt, encodeGnsRenew, encodeNameExpires, functionSelector, u256 } from '../app/ts/abi.js';
-import { bytesToHex, hexToBytes } from '../app/ts/bytes.js';
+import { decodeAddress, decodeEthRentPrice, decodeString, decodeUint256, encodeAggregate3Value, encodeEthRenew, encodeEthRentPrice, encodeExtendExpiry, encodeGnsExpiresAt, encodeGnsRenew, encodeGnsReverseResolve, encodeNameExpires, encodeOwnerOf, encodeRegistryOwner, encodeUrReverse, functionSelector, u256 } from '../app/ts/abi.js';
+import { bytesToHex, hexToBytes, utf8ToBytes } from '../app/ts/bytes.js';
 import { GNS_NAME_NFT, ZERO_BYTES32 } from '../app/ts/contracts.js';
 
 describe('function selectors (research-verified constants)', () => {
@@ -18,6 +18,10 @@ describe('function selectors (research-verified constants)', () => {
     ['getFee(uint256)', '0xfcee45f4'],
     ['expiresAt(uint256)', '0x17c95709'],
     ['extendExpiry(bytes32,bytes32,uint64)', '0x6e5d6ad2'],
+    ['owner(bytes32)', '0x02571be3'], // ENS Registry; 4byte.directory id 4671
+    ['ownerOf(uint256)', '0x6352211e'], // ERC-721; 4byte id 9100
+    ['reverseResolve(address)', '0x9af8b7aa'], // GNS NameNFT; 4byte id 908657, SDK client.ts REVERSE_RESOLVE
+    ['reverse(bytes,uint256)', '0x5d78a217'], // ENS Universal Resolver (ENSIP-23); live-verified against the deployed contract 2026-08-05 (research/openrenewal-and-ens.md §5.2)
   ];
   for (const [sig, expected] of cases) {
     test(`${sig} → ${expected}`, () => {
@@ -136,6 +140,35 @@ const multicall3 = createContract([
   },
 ] as const);
 
+const ensRegistry = createContract([
+  { type: 'function', name: 'owner', stateMutability: 'view', inputs: [{ name: 'node', type: 'bytes32' }], outputs: [{ name: 'manager', type: 'address' }] },
+] as const);
+
+const erc721 = createContract([
+  { type: 'function', name: 'ownerOf', stateMutability: 'view', inputs: [{ name: 'tokenId', type: 'uint256' }], outputs: [{ name: 'owner', type: 'address' }] },
+] as const);
+
+const gnsReverse = createContract([
+  { type: 'function', name: 'reverseResolve', stateMutability: 'view', inputs: [{ name: 'addr', type: 'address' }], outputs: [{ name: 'name', type: 'string' }] },
+] as const);
+
+const universalResolver = createContract([
+  {
+    type: 'function',
+    name: 'reverse',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'lookupAddress', type: 'bytes' },
+      { name: 'coinType', type: 'uint256' },
+    ],
+    outputs: [
+      { name: 'primary', type: 'string' },
+      { name: 'resolver', type: 'address' },
+      { name: 'reverseResolver', type: 'address' },
+    ],
+  },
+] as const);
+
 // Argument sets chosen to exercise edge cases: empty string, multi-word (>32 byte) string tails, zero and large numbers.
 const LABELS = ['', 'vitalik', 'a'.repeat(32), 'b'.repeat(33), 'some-quite-long-label-name-over-two-words'];
 const DURATIONS = [0n, 31536000n, 123456789012345678901234567890n];
@@ -243,6 +276,65 @@ describe('cross-validation vs micro-eth-signer', () => {
       // single output → the value itself
       expect(baseRegistrar.nameExpires.decodeOutput(hexToBytes(data))).toBe(value);
       expect(decodeUint256(data)).toBe(value);
+    }
+  });
+
+  const NODES = [new Uint8Array(32), hexToBytes(ZERO_BYTES32), hexToBytes('0x' + 'ab'.repeat(32)), hexToBytes('0x93cdeb708b7545dc668eb9280176169d1c33cfd8ed6f04690a0bcc88a93fc4ae')]; // last = namehash('eth')
+
+  test('encodeRegistryOwner (bytes32-in)', () => {
+    for (const node of NODES) {
+      expect(encodeRegistryOwner(node)).toBe(bytesToHex(ensRegistry.owner.encodeInput(node)));
+    }
+  });
+
+  test('encodeOwnerOf', () => {
+    for (const tokenId of UINT256S) {
+      expect(encodeOwnerOf(tokenId)).toBe(bytesToHex(erc721.ownerOf.encodeInput(tokenId)));
+    }
+  });
+
+  const ADDRESSES = ['0x' + 'aa'.repeat(20), '0x0000000000000000000000000000000000000000', '0xd8da6bf26964af9d7eed9e03e53415d37aa96045'];
+
+  test('encodeGnsReverseResolve', () => {
+    for (const address of ADDRESSES) {
+      expect(encodeGnsReverseResolve(address)).toBe(bytesToHex(gnsReverse.reverseResolve.encodeInput(address)));
+    }
+  });
+
+  test('encodeUrReverse', () => {
+    for (const address of ADDRESSES) {
+      for (const coinType of [60n, 0n, 1n << 31n]) {
+        expect(encodeUrReverse(address, coinType)).toBe(bytesToHex(universalResolver.reverse.encodeInput({ lookupAddress: hexToBytes(address), coinType })));
+      }
+    }
+  });
+
+  test('decodeAddress vs their decodeOutput', () => {
+    for (const address of ADDRESSES) {
+      const data = '0x' + '0'.repeat(24) + address.slice(2);
+      expect(erc721.ownerOf.decodeOutput(hexToBytes(data))).toBe(address);
+      expect(decodeAddress(data)).toBe(address);
+    }
+  });
+
+  test('decodeString vs their decodeOutput (incl. empty and multi-word tails)', () => {
+    const strings = ['', 'vitalik.eth', 'darkflorist.gwei', 'a'.repeat(64), 'b'.repeat(65)];
+    for (const s of strings) {
+      const bytes = utf8ToBytes(s);
+      const data = '0x' + u256(32n) + u256(BigInt(bytes.length)) + bytesToHex(bytes).slice(2).padEnd(Math.ceil(bytes.length / 32) * 64, '0');
+      expect(gnsReverse.reverseResolve.decodeOutput(hexToBytes(data))).toBe(s);
+      expect(decodeString(data)).toBe(s);
+    }
+  });
+
+  test('decodeString extracts the primary name from a UR reverse() tuple return', () => {
+    const strings = ['', 'vitalik.eth', 'micah.darkflorist.eth', 'c'.repeat(64)];
+    for (const s of strings) {
+      const bytes = utf8ToBytes(s);
+      // UR returns (string primary, address resolver, address reverseResolver): three head words, then the string tail.
+      const data = '0x' + u256(96n) + '0'.repeat(24) + 'a7d635c8de9a58a228aa69353a1699c7cc240dcf' + '0'.repeat(24) + '231b0ee14048e9dccd1d247744d114a4eb5e8e63' + u256(BigInt(bytes.length)) + bytesToHex(bytes).slice(2).padEnd(Math.ceil(bytes.length / 32) * 64, '0');
+      expect(universalResolver.reverse.decodeOutput(hexToBytes(data)).primary).toBe(s);
+      expect(decodeString(data)).toBe(s);
     }
   });
 });
