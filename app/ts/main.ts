@@ -2,11 +2,11 @@
 // All chain access goes through the injected EIP-1193 wallet — the page holds no keys and talks to no RPC directly. Dynamic text is written only via textContent / DOM nodes — never innerHTML.
 
 import { parseName, type ParsedName } from './names.js';
-import { availableMethods, quoteRenewal, sendRenewal, trackTransaction, type Quote, type RenewalMethod } from './renewal.js';
+import { availableMethods, quoteRenewal, sendRenewal, trackTransaction, TX_POLL_INTERVAL_MS, type Quote, type RenewalMethod } from './renewal.js';
 import { lookupOwnership, lookupReverseName, type NameOwnership } from './lookup.js';
 import { getChainId, getConnectedAccount, getInjectedProvider, requestAccount, switchToMainnet, type Eip1193Provider } from './wallet.js';
-import { formatDate, formatEth } from './format.js';
-import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, ENS_REGISTRY, ENS_UNIVERSAL_RESOLVER, GNS_NAME_NFT, MAX_ETH_YEARS, MAX_GNS_YEARS_PER_TX, MULTICALL3, NAME_WRAPPER, OPEN_RENEWAL_MANAGER } from './contracts.js';
+import { formatDate, formatEth, renewalStatus } from './format.js';
+import { BASE_REGISTRAR, ENS_REGISTRAR_CONTROLLER, ENS_REGISTRY, ENS_UNIVERSAL_RESOLVER, GNS_NAME_NFT, MAX_ETH_YEARS, MAX_GNS_YEARS_PER_TX, MULTICALL3, NAME_WRAPPER, OPEN_RENEWAL_MANAGER, SECONDS_PER_YEAR } from './contracts.js';
 
 // Fail fast on HTML drift: a missing element is a bug, not a runtime condition.
 function el<T extends HTMLElement>(id: string): T {
@@ -30,6 +30,7 @@ type UiState = {
 	parsed: ParsedName | null; // last successfully parsed name
 	sending: boolean; // renewal tx submission in flight
 	quoteReleased: boolean; // last quote: name is released → block Renew
+	lastQuote: Quote | null; // last successfully rendered quote (for the current name/method/years); advanced locally on tx confirmation
 	quoteSeq: number; // monotonic quote request id; stale responses are dropped
 	quoteTimer: ReturnType<typeof setTimeout> | undefined;
 	ownership: NameOwnership | null; // last ownership lookup for the current name
@@ -42,7 +43,7 @@ type UiState = {
 	tracking: boolean; // a tx tracker is actively polling (no terminal update yet)
 };
 const state: UiState = {
-	provider: null, account: null, chainId: null, parsed: null, sending: false, quoteReleased: false,
+	provider: null, account: null, chainId: null, parsed: null, sending: false, quoteReleased: false, lastQuote: null,
 	quoteSeq: 0, quoteTimer: undefined, ownership: null, ownershipNames: null, ownerSeq: 0, ownerTimer: undefined, reverseName: null, reverseSeq: 0, txSeq: 0, tracking: false,
 };
 
@@ -117,7 +118,7 @@ function renderWallet(): void {
 		return;
 	}
 	// Not on mainnet (or disconnected): no chain reads, drop any stale quote and lookups.
-	cancelPendingQuote(); quotePanel.replaceChildren();
+	cancelPendingQuote(); quotePanel.replaceChildren(); state.lastQuote = null;
 	cancelPendingOwnership(); state.ownership = null; state.ownershipNames = null; ownerInfo.hidden = true;
 	state.reverseSeq++; state.reverseName = null; renderAccountLabel();
 	state.quoteReleased = false;
@@ -206,7 +207,7 @@ function renderMethods(parsed: ParsedName): void {
 }
 
 function onNameInput(): void {
-	state.parsed = null; state.quoteReleased = false;
+	state.parsed = null; state.quoteReleased = false; state.lastQuote = null;
 	cancelPendingQuote(); quotePanel.replaceChildren();
 	cancelPendingOwnership(); state.ownership = null; state.ownershipNames = null;
 	nameError.hidden = nameInfo.hidden = ownerInfo.hidden = downstream.hidden = true;
@@ -265,6 +266,7 @@ async function refreshQuote(): Promise<void> {
 	try {
 		const quote = await quoteRenewal(p, parsed, method, currentYears());
 		if (seq !== state.quoteSeq) return; // superseded by a newer request — drop it
+		state.lastQuote = quote;
 		state.quoteReleased = quote.status === 'released'; renderQuote(quote);
 	} catch (err) {
 		if (seq !== state.quoteSeq) return;
@@ -359,7 +361,8 @@ async function onRenew(): Promise<void> {
 	state.sending = true; refreshRenewButton();
 	setStatus('Confirm the transaction in your wallet…');
 	try {
-		const hash = await sendRenewal(p, account, parsed, method, currentYears());
+		const years = currentYears();
+		const hash = await sendRenewal(p, account, parsed, method, years);
 		const seq = ++state.txSeq; // a new submission supersedes any previous tracker
 		state.tracking = true;
 		// Full hash in a <code> element: wraps (via .status overflow-wrap) and stays auditable/copyable.
@@ -387,7 +390,17 @@ async function onRenew(): Promise<void> {
 			if (tx.state === 'confirmed') {
 				live.className = 'ok';
 				live.textContent = `Confirmed in block ${tx.blockNumber}. Gas used: ${tx.gasUsed}.`;
-				scheduleQuote(); // re-quote so the user sees the renewed expiry
+				// Renewal semantics are deterministic (expiry += years × 365d for both paid paths), so advance the last quote locally and show the new dates instantly — a re-quote right now could hit a node that has not imported the block yet and re-render stale dates. A reconcile quote one block later replaces it with chain truth (supersede any in-flight quote, but keep the advanced quote on screen while it loads).
+				if (state.lastQuote !== null && state.lastQuote.currentExpiryUnix !== null) {
+					const extension = BigInt(years) * SECONDS_PER_YEAR;
+					const advanced: Quote = { ...state.lastQuote, currentExpiryUnix: state.lastQuote.currentExpiryUnix + extension, newExpiryUnix: state.lastQuote.newExpiryUnix === null ? null : state.lastQuote.newExpiryUnix + extension, status: renewalStatus(state.lastQuote.currentExpiryUnix + extension, BigInt(Math.floor(Date.now() / 1000))) };
+					state.lastQuote = advanced;
+					state.quoteReleased = advanced.status === 'released';
+					renderQuote(advanced);
+					refreshRenewButton();
+				}
+				cancelPendingQuote();
+				state.quoteTimer = setTimeout(() => void refreshQuote(), TX_POLL_INTERVAL_MS);
 			} else if (tx.state === 'failed') {
 				live.className = 'error';
 				live.textContent = `The transaction was included in block ${tx.blockNumber} but reverted on-chain — no renewal happened; gas was consumed.`;
