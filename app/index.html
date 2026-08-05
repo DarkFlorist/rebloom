@@ -1,64 +1,64 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>ENS &amp; .gwei renewal</title>
-    <!-- Empty data-URI icon: silences the browser's automatic /favicon.ico request (404) without shipping an asset. -->
-    <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./style.css" />
-    <script type="module" src="./js/main.js"></script>
-  </head>
-  <body>
-    <main class="card">
-      <header>
-        <h1>ENS &amp; .gwei renewal</h1>
-        <div class="wallet-area">
-          <button id="connect-btn" type="button">Connect wallet</button>
-          <span id="account-label" class="muted" hidden></span>
-        </div>
-      </header>
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>ENS &amp; .gwei renewal</title>
+		<!-- Empty data-URI icon: silences the browser's automatic /favicon.ico request (404) without shipping an asset. -->
+		<link rel="icon" href="data:," />
+		<link rel="stylesheet" href="./style.css" />
+		<script type="module" src="./js/main.js"></script>
+	</head>
+	<body>
+		<main class="card">
+			<header>
+				<h1>ENS &amp; .gwei renewal</h1>
+				<div class="wallet-area">
+					<button id="connect-btn" type="button">Connect wallet</button>
+					<span id="account-label" class="muted" hidden></span>
+				</div>
+			</header>
 
-      <p id="no-wallet-notice" class="warn" hidden>
-        No browser wallet found.
-      </p>
+			<p id="no-wallet-notice" class="warn" hidden>
+				No browser wallet found.
+			</p>
 
-      <div id="network-banner" class="banner" hidden>
-        <span>Wrong network — this app only supports Ethereum mainnet.</span>
-        <button id="switch-btn" type="button">Switch to mainnet</button>
-      </div>
+			<div id="network-banner" class="banner" hidden>
+				<span>Wrong network — this app only supports Ethereum mainnet.</span>
+				<button id="switch-btn" type="button">Switch to mainnet</button>
+			</div>
 
-      <label for="name-input">Name</label>
-      <input id="name-input" type="text" placeholder="name.eth, sub.name.eth or name.gwei" autocomplete="off" autocapitalize="off" spellcheck="false" disabled />
-      <p id="name-error" class="error small" hidden></p>
-      <p id="name-info" class="muted small" hidden></p>
-      <p id="owner-info" class="muted small" hidden></p>
+			<label for="name-input">Name</label>
+			<input id="name-input" type="text" placeholder="name.eth, sub.name.eth or name.gwei" autocomplete="off" autocapitalize="off" spellcheck="false" disabled />
+			<p id="name-error" class="error small" hidden></p>
+			<p id="name-info" class="muted small" hidden></p>
+			<p id="owner-info" class="muted small" hidden></p>
 
-      <div id="downstream" hidden>
-        <fieldset>
-          <legend>Renewal method</legend>
-          <div id="method-group"></div>
-          <p id="method-hint" class="muted small"></p>
-        </fieldset>
+			<div id="downstream" hidden>
+				<fieldset>
+					<legend>Renewal method</legend>
+					<div id="method-group"></div>
+					<p id="method-hint" class="muted small"></p>
+				</fieldset>
 
-        <div id="years-row">
-          <label for="years-input">Years</label>
-          <input id="years-input" type="number" min="1" step="1" value="1" disabled />
-        </div>
+				<div id="years-row">
+					<label for="years-input">Years</label>
+					<input id="years-input" type="number" min="1" step="1" value="1" disabled />
+				</div>
 
-        <div id="quote-panel" class="quote" aria-live="polite"></div>
+				<div id="quote-panel" class="quote" aria-live="polite"></div>
 
-        <button id="renew-btn" type="button" disabled>Renew</button>
-      </div>
+				<button id="renew-btn" type="button" disabled>Renew</button>
+			</div>
 
-      <p id="status" class="status" aria-live="polite"></p>
+			<p id="status" class="status" aria-live="polite"></p>
 
-      <footer>
-        <details>
-          <summary>Contracts used (Ethereum mainnet)</summary>
-          <div id="contracts-list"></div>
-        </details>
-      </footer>
-    </main>
-  </body>
+			<footer>
+				<details>
+					<summary>Contracts used (Ethereum mainnet)</summary>
+					<div id="contracts-list"></div>
+				</details>
+			</footer>
+		</main>
+	</body>
 </html>

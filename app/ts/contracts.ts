@@ -63,10 +63,10 @@ export const ETH_PRICE_BUFFER_PERCENT = 2n;
 // Sources: https://github.com/lucadonnoh/gwei-names/blob/master/src/NameNFT.sol (FEE_LEN1..4, DEFAULT_FEE)
 //          https://github.com/lucadonnoh/gwei-names/blob/master/sdk/src/constants.ts
 export function gnsFeePerYear(labelByteLength: number): bigint {
-  if (labelByteLength === 1) return 500_000_000_000_000_000n; // 0.5 ETH
-  if (labelByteLength === 2) return 100_000_000_000_000_000n; // 0.1 ETH
-  if (labelByteLength === 3) return 50_000_000_000_000_000n; // 0.05 ETH
-  if (labelByteLength === 4) return 10_000_000_000_000_000n; // 0.01 ETH
-  if (labelByteLength >= 5) return 500_000_000_000_000n; // 0.0005 ETH (DEFAULT_FEE)
-  throw new Error(`gnsFeePerYear: invalid label byte length ${labelByteLength}`);
+	if (labelByteLength === 1) return 500_000_000_000_000_000n; // 0.5 ETH
+	if (labelByteLength === 2) return 100_000_000_000_000_000n; // 0.1 ETH
+	if (labelByteLength === 3) return 50_000_000_000_000_000n; // 0.05 ETH
+	if (labelByteLength === 4) return 10_000_000_000_000_000n; // 0.01 ETH
+	if (labelByteLength >= 5) return 500_000_000_000_000n; // 0.0005 ETH (DEFAULT_FEE)
+	throw new Error(`gnsFeePerYear: invalid label byte length ${labelByteLength}`);
 }
