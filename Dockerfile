@@ -2,7 +2,7 @@ FROM oven/bun:1.3.14-alpine@sha256:5acc90a93e91ff07bf72aa90a7c9f0fa189765aec90b4
 
 WORKDIR /source
 
-COPY package.json bun.lock tsconfig.json vendor.mts ./
+COPY package.json bun.lock tsconfig.json tsconfig.test.json vendor.mts ./
 RUN bun install --frozen-lockfile
 
 # The distributable is the whole app/ folder (index.html, style.css, ts/, plus generated js/ and vendor/).
@@ -10,7 +10,10 @@ RUN bun install --frozen-lockfile
 COPY app/ts/ app/ts/
 COPY app/index.html app/index.html
 COPY app/style.css app/style.css
+COPY test/ test/
 RUN bun run vendor
+RUN bun run typecheck
+RUN bun run test
 RUN bun run build
 
 FROM ipfs/kubo:v0.25.0@sha256:0c17b91cab8ada485f253e204236b712d0965f3d463cb5b60639ddd2291e7c52 AS ipfs-kubo
